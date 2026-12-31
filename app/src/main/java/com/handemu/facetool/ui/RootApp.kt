@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.handemu.facetool.AppState
+import com.handemu.facetool.core.FaceFile
 import com.handemu.facetool.core.ResumeBus
 
 /** 应用根：两个页面（首页 / 设置）+ 系统授权回调。 */
@@ -22,6 +23,7 @@ fun RootApp() {
     val ctx = LocalContext.current
     val state = remember { AppState(ctx.applicationContext) }
     var page by remember { mutableStateOf(0) }
+    var detail by remember { mutableStateOf<FaceFile?>(null) }
 
     val allFilesLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -59,11 +61,17 @@ fun RootApp() {
             )
         }
 
+        detail != null -> {
+            BackHandler(enabled = true) { detail = null }
+            DetailScreen(state = state, face = detail!!, onBack = { detail = null })
+        }
+
         page == 0 -> HomeScreen(
             state = state,
             onOpenSettings = { page = 1 },
             onRequestAllFiles = openAllFiles,
             onImport = { importLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
+            onOpenDetail = { detail = it },
         )
 
         else -> {

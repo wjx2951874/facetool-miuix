@@ -9,13 +9,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.handemu.facetool.core.FaceCrack
 import com.handemu.facetool.core.FaceFile
+import com.handemu.facetool.core.History
 import com.handemu.facetool.core.Mode
 import com.handemu.facetool.core.Prefs
+import com.handemu.facetool.core.Preset
+import com.handemu.facetool.core.Processed
 import com.handemu.facetool.core.Puller
 import com.handemu.facetool.core.RootShell
 import com.handemu.facetool.core.Sharing
 import com.handemu.facetool.core.ShizukuShell
 import com.handemu.facetool.core.Storage
+import com.handemu.facetool.core.Validator
 import com.handemu.facetool.core.WatchLoop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +65,19 @@ class AppState(private val ctx: Context) {
     var watchActive by mutableStateOf(false)
         private set
     var diag by mutableStateOf("")
+        private set
+
+    /** 破解用哪套 ID 规则 */
+    var idRule by mutableStateOf(Preset.rule(ctx))
+        private set
+    /** 体检结果：每个文件的问题、重复关系 */
+    var report by mutableStateOf(Validator.Report())
+        private set
+    var processedSigs by mutableStateOf(Processed.all(ctx))
+        private set
+    var history by mutableStateOf(History.all(ctx))
+        private set
+    var customId by mutableStateOf(Preset.customId(ctx))
         private set
 
     /** 首次进入要过一遍引导页；之后可从设置/首页随时回来重选。 */
@@ -190,7 +207,31 @@ class AppState(private val ctx: Context) {
     }
 
     fun refreshFaces() {
-        faces = Storage.listFaces()
+        val list = Storage.listFaces()
+        faces = list
+        processedSigs = Processed.all(ctx)
+        history = History.all(ctx)
+        // 指纹要读文件头尾，放到后台算，别在主线程啃几百 KB
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { Validator.check(list) }
+            report = r
+        }
+    }
+
+    /** 列表里的角标：解析失败 / 重复 / 已处理 */
+    fun badgeOf(face: FaceFile): String? = when {
+        !face.info.valid -> "解析失败"
+        report.dupOf.containsKey(face.file.absolutePath) -> "重复"
+        processedSigs.contains(Processed.sig(face.file)) -> "已处理"
+        else -> null
+    }
+
+    fun issuesOf(face: FaceFile): List<Validator.Issue> =
+        report.issues[face.file.absolutePath].orEmpty()
+
+    fun duplicateOf(face: FaceFile): FaceFile? {
+        val path = report.dupOf[face.file.absolutePath] ?: return null
+        return faces.firstOrNull { it.file.absolutePath == path }
     }
 
     fun applyMode(value: String) {
@@ -290,9 +331,14 @@ class AppState(private val ctx: Context) {
         busy = true
         status = "正在破解 ${face.name}…"
         scope.launch {
-            val r = withContext(Dispatchers.IO) { FaceCrack.crack(face.file, Storage.ensureOutDir()) }
+            val id = Preset.nextId(ctx, idRule)
+            val r = withContext(Dispatchers.IO) { FaceCrack.crack(face.file, Storage.ensureOutDir(), id) }
             busy = false
-            status = r.error ?: "已破解：${r.file?.name ?: ""}"
+            status = r.error ?: "已破解：${r.file?.name ?: ""}（ID $id）"
+            r.file?.let {
+                Processed.mark(ctx, it)
+                History.add(ctx, "破解", "${face.name} → ${it.name}")
+            }
             refreshFaces()
             toast(status)
         }
@@ -300,7 +346,49 @@ class AppState(private val ctx: Context) {
 
     fun share(face: FaceFile, pkg: String = target) {
         status = Sharing.share(ctx, face, pkg)
+        History.add(ctx, "投递", "${face.name} → ${Prefs.targetLabel(pkg)}")
+        history = History.all(ctx)
         toast(status)
+    }
+
+    /** 删除单个表盘（详情页里用，调用方负责二次确认）。 */
+    fun deleteFace(face: FaceFile) {
+        val ok = runCatching { face.file.delete() }.getOrDefault(false)
+        if (ok) History.add(ctx, "删除", face.name)
+        status = if (ok) "已删除 ${face.name}" else "删不掉：${face.file.name}"
+        refreshFaces()
+        toast(status)
+    }
+
+    fun applyIdRule(rule: String) {
+        idRule = rule
+        Preset.setRule(ctx, rule)
+    }
+
+    fun applyCustomId(value: String) {
+        val normalized = Preset.normalize(value)
+        customId = normalized
+        Preset.setCustomId(ctx, normalized)
+    }
+
+    /** 强制重拉：清掉已处理标记再扫一遍，跟原版 forceRepull 一个意思。 */
+    fun repull() {
+        Processed.reset(ctx)
+        history = History.all(ctx)
+        scan()
+    }
+
+    fun resetProcessed() {
+        Processed.reset(ctx)
+        processedSigs = emptySet()
+        toast("已清空处理标记")
+        refreshFaces()
+    }
+
+    fun clearHistory() {
+        History.clear(ctx)
+        history = emptyList()
+        toast("历史已清空")
     }
 
     fun clearAll() {

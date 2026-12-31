@@ -65,6 +65,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onRequestAllFiles: () -> Unit,
     onImport: () -> Unit,
+    onOpenDetail: (FaceFile) -> Unit,
 ) {
     val scroll = MiuixScrollBehavior()
     val color = MiuixTheme.colorScheme
@@ -188,7 +189,7 @@ fun HomeScreen(
                         )
                     }
                     Text(
-                        text = "点表盘可以破解：只改头部 ID 和名称，图片资源不动；右边的按钮负责投递。",
+                        text = "点表盘看详情：字段、体检、破解、删除都在里面；右边的按钮直接投递。",
                         fontSize = 11.sp,
                         color = color.onSurface.copy(alpha = 0.45f),
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
@@ -205,7 +206,8 @@ fun HomeScreen(
                             FaceRow(
                                 face = face,
                                 targets = state.installedTargets,
-                                onCrack = { state.crack(face) },
+                                badge = state.badgeOf(face),
+                                onOpen = { onOpenDetail(face) },
                                 onShareTo = { pkg -> state.share(face, pkg) },
                             )
                         }
@@ -241,7 +243,8 @@ fun HomeScreen(
 private fun FaceRow(
     face: FaceFile,
     targets: List<String>,
-    onCrack: () -> Unit,
+    badge: String?,
+    onOpen: () -> Unit,
     onShareTo: (String) -> Unit,
 ) {
     val color = MiuixTheme.colorScheme
@@ -249,7 +252,7 @@ private fun FaceRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable(onClick = onCrack)
+            .clickable(onClick = onOpen)
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -261,13 +264,28 @@ private fun FaceRow(
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = face.name,
-                fontSize = 14.sp,
-                color = color.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = face.name,
+                    fontSize = 14.sp,
+                    color = color.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (badge != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = badge,
+                        fontSize = 10.sp,
+                        color = when (badge) {
+                            "解析失败" -> Color(0xFFFF453A)
+                            "重复" -> Color(0xFFFFB300)
+                            else -> Color(0xFF34C759)
+                        },
+                    )
+                }
+            }
             Spacer(Modifier.height(2.dp))
             Text(
                 text = buildString {

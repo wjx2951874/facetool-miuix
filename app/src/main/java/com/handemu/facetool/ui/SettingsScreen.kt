@@ -6,10 +6,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -17,11 +24,17 @@ import com.handemu.facetool.AppState
 import com.handemu.facetool.core.BuildInfo
 import com.handemu.facetool.core.Mode
 import com.handemu.facetool.core.Prefs
+import com.handemu.facetool.core.Preset
+import com.handemu.facetool.core.Storage
+import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -31,6 +44,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun SettingsScreen(state: AppState, onBack: () -> Unit) {
     val scroll = MiuixScrollBehavior()
     val color = MiuixTheme.colorScheme
+    var askCustomId by remember { mutableStateOf(false) }
+    var draftId by remember { mutableStateOf(state.customId) }
 
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
@@ -81,6 +96,84 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
                         color = color.onSurfaceVariantSummary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            SectionTitle("破解规则")
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    RadioButtonPreference(
+                        title = "随机 ID",
+                        summary = "30 + 10 位随机数字，跟原版一致",
+                        selected = state.idRule == Preset.RANDOM,
+                        onClick = { state.applyIdRule(Preset.RANDOM) },
+                    )
+                    RadioButtonPreference(
+                        title = "顺序递增",
+                        summary = "每破解一次 +1，编号连着好对",
+                        selected = state.idRule == Preset.SEQ,
+                        onClick = { state.applyIdRule(Preset.SEQ) },
+                    )
+                    RadioButtonPreference(
+                        title = "自定义",
+                        summary = "固定用 ${state.customId}，点这里改",
+                        selected = state.idRule == Preset.CUSTOM,
+                        onClick = {
+                            state.applyIdRule(Preset.CUSTOM)
+                            draftId = state.customId
+                            askCustomId = true
+                        },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            SectionTitle("记录")
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    ArrowPreference(
+                        title = "已处理 ${state.processedSigs.size} 个",
+                        summary = "破解/投递过的表盘会在这里打勾，点一下清空标记",
+                        onClick = { state.resetProcessed() },
+                    )
+                    ArrowPreference(
+                        title = "强制重拉",
+                        summary = "清掉标记后重新扫一遍缓存，跟原版 forceRepull 一样",
+                        onClick = { state.repull() },
+                    )
+                    ArrowPreference(
+                        title = "体检：${state.report.scanned} 个文件，${state.report.errors} 项错误 / ${state.report.warns} 项提醒 / ${state.report.dupes} 个重复",
+                        summary = "关掉后随时可以在列表里看单个表盘的详情",
+                        onClick = { state.refreshFaces() },
+                    )
+                }
+            }
+
+            if (state.history.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(
+                                text = "最近 ${state.history.size} 条",
+                                fontSize = 14.sp,
+                                color = color.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(text = "清空", onClick = { state.clearHistory() })
+                        }
+                        state.history.take(12).forEach { item ->
+                            Text(
+                                text = "${Storage.formatTime(item.time)}  ${item.title}  ${item.detail}",
+                                fontSize = 11.sp,
+                                color = color.onSurface.copy(alpha = 0.6f),
+                                modifier = Modifier.padding(vertical = 3.dp),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -141,6 +234,42 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
             }
 
             Spacer(Modifier.height(24.dp))
+        }
+
+        if (askCustomId) {
+            OverlayDialog(
+                show = true,
+                title = "自定义表盘 ID",
+                summary = "12 位，只留字母和数字，不够自动补 0。改完对之后所有破解生效。",
+                onDismissRequest = { askCustomId = false },
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    TextField(
+                        value = draftId,
+                        onValueChange = { draftId = it.take(12) },
+                        label = "ID",
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { askCustomId = false },
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = {
+                                state.applyCustomId(draftId)
+                                askCustomId = false
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("保存")
+                        }
+                    }
+                }
+            }
         }
     }
 }

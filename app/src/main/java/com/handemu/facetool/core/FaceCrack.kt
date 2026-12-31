@@ -21,7 +21,8 @@ object FaceCrack {
         repeat(10) { append(rnd.nextInt(10)) }
     }
 
-    fun crack(src: File, outDir: File): Result {
+    /** [id] 由 Preset 按当前规则给出：随机 / 顺序 / 自定义。 */
+    fun crack(src: File, outDir: File, id: String = newId()): Result {
         val info = FaceFormat.parse(src)
         if (!info.valid) return Result(error = info.error ?: "不是表盘，没法破解")
 
@@ -29,7 +30,6 @@ object FaceCrack {
             ?: return Result(error = "读不出来：${src.name}")
         if (bytes.size < FaceFormat.MIN_BYTES) return Result(error = "文件太小，不是完整表盘")
 
-        val id = newId()
         val patched = bytes.copyOf()
         // ID：12 字节 ASCII，写不满的部分补 0
         val idBytes = id.toByteArray(Charsets.US_ASCII)
