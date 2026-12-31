@@ -53,6 +53,8 @@ import top.yukonga.miuix.kmp.icon.extended.File
 import top.yukonga.miuix.kmp.icon.extended.Import
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Share
+import top.yukonga.miuix.kmp.icon.extended.Send
+import top.yukonga.miuix.kmp.icon.extended.UploadCloud
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -202,8 +204,9 @@ fun HomeScreen(
                         state.faces.forEach { face ->
                             FaceRow(
                                 face = face,
+                                targets = state.installedTargets,
                                 onCrack = { state.crack(face) },
-                                onShare = { state.share(face) },
+                                onShareTo = { pkg -> state.share(face, pkg) },
                             )
                         }
                         Spacer(Modifier.height(4.dp))
@@ -235,7 +238,12 @@ fun HomeScreen(
 }
 
 @Composable
-private fun FaceRow(face: FaceFile, onCrack: () -> Unit, onShare: () -> Unit) {
+private fun FaceRow(
+    face: FaceFile,
+    targets: List<String>,
+    onCrack: () -> Unit,
+    onShareTo: (String) -> Unit,
+) {
     val color = MiuixTheme.colorScheme
     Row(
         modifier = Modifier
@@ -273,12 +281,25 @@ private fun FaceRow(face: FaceFile, onCrack: () -> Unit, onShare: () -> Unit) {
                 color = color.onSurface.copy(alpha = 0.5f),
             )
         }
-        IconButton(onClick = onShare) {
-            Icon(
-                imageVector = MiuixIcons.Share,
-                contentDescription = "发送到安装工具",
-                tint = color.onSurface.copy(alpha = 0.7f),
-            )
+        if (targets.isEmpty()) {
+            // 两个工具都没装，只留一个系统分享，用户自己挑应用
+            IconButton(onClick = { onShareTo(Prefs.TARGET_SYSTEM) }) {
+                Icon(
+                    imageVector = MiuixIcons.Share,
+                    contentDescription = "发送到其他应用",
+                    tint = color.onSurface.copy(alpha = 0.7f),
+                )
+            }
+        } else {
+            targets.forEach { pkg ->
+                IconButton(onClick = { onShareTo(pkg) }) {
+                    Icon(
+                        imageVector = if (pkg == Prefs.TARGET_ASTROBOX) MiuixIcons.Send else MiuixIcons.UploadCloud,
+                        contentDescription = "发送到 ${Prefs.targetLabel(pkg)}",
+                        tint = color.onSurface.copy(alpha = 0.7f),
+                    )
+                }
+            }
         }
     }
 }

@@ -39,6 +39,9 @@ class AppState(private val ctx: Context) {
         private set
     var target by mutableStateOf(Prefs.target(ctx))
         private set
+    /** AstroBox / 表盘自定义工具里，当前真正装了、能接文件的那些 */
+    var installedTargets by mutableStateOf(Sharing.installedTargets(ctx))
+        private set
     var busy by mutableStateOf(false)
         private set
     var status by mutableStateOf("还没有提取过")
@@ -93,6 +96,7 @@ class AppState(private val ctx: Context) {
         hasAllFiles = Environment.isExternalStorageManager()
         shizukuAlive = ShizukuShell.alive()
         shizukuReady = shizukuAlive && ShizukuShell.granted()
+        installedTargets = Sharing.installedTargets(ctx)
         refreshFaces()
     }
 
@@ -293,8 +297,8 @@ class AppState(private val ctx: Context) {
         }
     }
 
-    fun share(face: FaceFile) {
-        status = Sharing.share(ctx, face, target)
+    fun share(face: FaceFile, pkg: String = target) {
+        status = Sharing.share(ctx, face, pkg)
         toast(status)
     }
 

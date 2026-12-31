@@ -15,6 +15,23 @@ import java.io.File
  */
 object Sharing {
 
+    /** 目标应用在不在，并且真能收 octet-stream（有的包在但没注册 SEND）。 */
+    fun canReceive(ctx: Context, pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        val pm = ctx.packageManager
+        val installed = runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
+        if (!installed) return false
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/octet-stream"
+            setPackage(pkg)
+        }
+        return pm.queryIntentActivities(intent, 0).isNotEmpty()
+    }
+
+    /** 两个可以接表的工具里，当前装了哪个就返回哪个（按固定顺序）。 */
+    fun installedTargets(ctx: Context): List<String> =
+        listOf(Prefs.TARGET_ASTROBOX, Prefs.TARGET_WATCHFACE).filter { canReceive(ctx, it) }
+
     fun share(ctx: Context, face: FaceFile, targetPkg: String): String {
         val uri = runCatching { insertToDownload(ctx, face.file) }.getOrNull()
             ?: return "准备文件失败，请检查存储权限"
