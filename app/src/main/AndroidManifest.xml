@@ -4,6 +4,8 @@
 
     <!-- 读小米运动健康放在外部专属目录里的表盘缓存（Android 11+ 需要全盘权限才被允许申请） -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- Shizuku 授权（运行 shell 身份的通道） -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission
@@ -38,6 +40,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Shizuku 用户服务：由 Shizuku 以 shell 身份拉起，跑在 :shizuku 进程里，Binder 直连 -->
+        <service
+            android:name=".core.PullService"
+            android:process=":shizuku"
+            android:exported="false" />
 
         <!-- Shizuku 的授权通道：没有这个 provider，Shizuku 无法把 binder 交给本应用 -->
         <provider

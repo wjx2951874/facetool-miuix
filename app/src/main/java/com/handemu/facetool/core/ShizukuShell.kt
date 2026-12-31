@@ -1,9 +1,16 @@
 package com.handemu.facetool.core
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.net.Uri
+import android.os.IBinder
+import android.os.Parcel
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import moe.shizuku.server.IUserService
 import rikka.shizuku.Shizuku
 
 /**
@@ -107,4 +114,76 @@ object ShizukuShell {
         val cause = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
         SHELL_ERR + "反射调用失败：" + (cause.message ?: cause.javaClass.simpleName)
     }
+    // ---- 用户服务（推荐路径）----
+    // newProcess 在 Android 14+/HyperOS 上经常返回一个无输出的死进程；用户服务是常驻 Binder，
+    // 服务进程本身就是 uid 2000 的 shell，读写 Android/data 与中转目录都不受应用沙箱限制。
+
+    @Volatile private var serviceBinder: IBinder? = null
+    @Volatile private var serviceArgs: Shizuku.UserServiceArgs? = null
+    @Volatile private var serviceLatch = CountDownLatch(0)
+
+    private val serviceConn = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            serviceBinder = service
+            serviceLatch.countDown()
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            serviceBinder = null
+        }
+    }
+
+    /** 拿到用户服务 Binder；没授权、Shizuku 没启动或绑定超时都返回 null。 */
+    fun service(ctx: Context, waitMs: Long = 6_000): IBinder? {
+        serviceBinder?.let { if (it.isBinderAlive) return it }
+        if (!alive() || !granted()) return null
+        runCatching {
+            val args = serviceArgs ?: Shizuku.UserServiceArgs(
+                ComponentName(ctx.packageName, PullService::class.java.name),
+            )
+                .daemon(false)
+                .processNameSuffix(":shizuku")
+                .version(com.handemu.facetool.BuildConfig.VERSION_CODE)
+                .tag("facetool")
+                .debuggable(false)
+                .also { serviceArgs = it }
+            serviceLatch = CountDownLatch(1)
+            Shizuku.bindUserService(args, serviceConn)
+            serviceLatch.await(waitMs, TimeUnit.MILLISECONDS)
+        }
+        return serviceBinder
+    }
+
+    fun releaseService() {
+        val args = serviceArgs ?: return
+        runCatching { Shizuku.unbindUserService(args, serviceConn, true) }
+        serviceBinder = null
+    }
+
+    private fun call(ctx: Context, code: Int, body: (Parcel) -> Unit): String? {
+        val b = service(ctx) ?: return null
+        return runCatching {
+            val data = Parcel.obtain()
+            val reply = Parcel.obtain()
+            try {
+                data.writeInterfaceToken(IUserService.DESCRIPTOR)
+                body(data)
+                if (!b.transact(code, data, reply, 0)) return null
+                reply.readString()
+            } finally {
+                data.recycle()
+                reply.recycle()
+            }
+        }.getOrNull()
+    }
+
+    /** 服务进程自报身份，用来分辨「服务真起来了」和「绑定了个空壳」。 */
+    fun serviceId(ctx: Context): String? = call(ctx, PullService.CODE_ID) { }
+
+    /** 让服务把某个缓存目录里的表盘复制到中转目录，返回 "OK\n名字..." 或 "ERR:..."。 */
+    fun servicePull(ctx: Context, srcDir: String, dstDir: String): String? =
+        call(ctx, PullService.CODE_PULL) { p ->
+            p.writeString(srcDir)
+            p.writeString(dstDir)
+        }
 }

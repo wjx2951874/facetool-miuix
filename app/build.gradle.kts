@@ -27,8 +27,8 @@ android {
         applicationId = "com.handemu.facetool"
         minSdk = 33
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.1.2"
+        versionCode = 15
+        versionName = "1.1.3"
     }
 
     signingConfigs {
@@ -67,6 +67,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // Shizuku 用户服务要自己声明 moe.shizuku.server.IUserService，必须打开 aidl 编译
+        aidl = true
     }
 }
 

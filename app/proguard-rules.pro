@@ -12,3 +12,7 @@
 # Compose / Miuix 的运行时反射使用极少，保留注解与内部类名便于崩溃栈定位
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Shizuku 用户服务：只在 bindUserService 里按类名引用，R8 会当成没用到的类删掉
+-keep class com.handemu.facetool.core.PullService { *; }
+-keep class moe.shizuku.server.** { *; }

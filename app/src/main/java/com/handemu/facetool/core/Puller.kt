@@ -68,6 +68,15 @@ object Puller {
             else -> File(ctx.cacheDir, "pull.tmp").apply { mkdirs() }.absolutePath
         }
 
+        // Shizuku 优先走常驻用户服务（uid 2000 的 Binder）：newProcess 那条一次性通道
+        // 在 Android 14+/HyperOS 上会返回一个没有任何输出的死进程，重定向文件也救不回来。
+        if (mode == Mode.SHIZUKU) {
+            val viaService = tryServicePull(ctx, onProgress)
+            if (viaService != null) {
+                return finishPull(ctx, mode, outDir, viaService.first, viaService.second, onProgress)
+            }
+        }
+
         var pullOk = false
         var sawNoDir = false
         var fail: String? = null
@@ -129,54 +138,7 @@ object Puller {
             return Result(error = "缓存目录里没有表盘文件：先在小米运动健康里下载一个表盘")
         }
 
-        var moved = 0
-        realNames.forEach { name ->
-            val src = File(realTmp, name)
-            if (!src.isFile || src.length() < MIN_SIZE) return@forEach
-            // 提取出来先叫表盘名.bin；「已破解」是下一步真改头部之后才加的后缀，
-            // 不然还没改就被叫破解版，跟破解产物混在一起分不清。
-            val info = FaceFormat.parse(src)
-            val base = safeName(info.name ?: src.nameWithoutExtension)
-            val dst = File(outDir, "$base.bin")
-            // 同名同大小同 mtime 就是没变，跳过不计数
-            if (dst.exists() && dst.length() == src.length() && dst.lastModified() == src.lastModified()) {
-                return@forEach
-            }
-            runCatching {
-                if (dst.exists()) dst.delete()
-                if (src.renameTo(dst) || runCatching {
-                        src.copyTo(dst, overwrite = true)
-                        dst.setLastModified(src.lastModified())
-                        true
-                    }.getOrDefault(false)
-                ) {
-                    moved++
-                }
-            }
-        }
-        // 中转目录用完就清，别在 /data/local/tmp 留垃圾
-        runCatching { exec(ctx, mode, "rm -rf '$realTmp'") }
-
-        // 清掉旧版本留下的哈希名副本：只有当同名的正常副本已经存在时才删，避免误删用户自己的文件
-        outDir.listFiles()?.forEach { old ->
-            if (!old.name.matches(Regex("[0-9a-f]{16,}\\.bin"))) return@forEach
-            val info = FaceFormat.parse(old)
-            if (!info.valid || info.name == null) return@forEach
-            val target = File(outDir, "${safeName(info.name)}.bin")
-            if (target.exists() && target.length() == old.length() && target != old) {
-                runCatching { old.delete() }
-            }
-        }
-
-        val total = outDir.listFiles()?.count { it.isFile && it.name.endsWith(".bin") } ?: moved
-        if (moved == 0) {
-            return Result(
-                pulled = 0,
-                found = total,
-                error = "找到表盘但没拷出来：${realNames.size} 个文件都在 100 KB 以下，或者中转目录写不进去",
-            )
-        }
-        return Result(pulled = moved, found = total)
+        return finishPull(ctx, mode, outDir, realTmp, realNames, onProgress)
     }
 
     /**
@@ -207,5 +169,96 @@ object Puller {
             "$dir=${count.ifEmpty { "-" }}/${kb.ifEmpty { "-" }}"
         }
         return parts.joinToString("|").ifBlank { null }
+    }
+
+    /** 把中转目录里的表盘搬进输出目录，返回本轮结果。root / Shizuku 服务两条路最后都走这里。 */
+    private fun finishPull(
+        ctx: Context,
+        mode: String,
+        outDir: File,
+        realTmp: String,
+        realNames: List<String>,
+        onProgress: (String) -> Unit,
+    ): Result {
+        var moved = 0
+        realNames.forEach { name ->
+            val src = File(realTmp, name)
+            if (!src.isFile || src.length() < MIN_SIZE) return@forEach
+            // 提取出来先叫表盘名.bin；「已破解」是下一步真改头部之后才加的后缀，
+            // 不然还没改就被叫破解版，跟破解产物混在一起分不清。
+            val info = FaceFormat.parse(src)
+            val base = safeName(info.name ?: src.nameWithoutExtension)
+            val dst = File(outDir, "$base.bin")
+            // 同名同大小同 mtime 就是没变，跳过不计数
+            if (dst.exists() && dst.length() == src.length() && dst.lastModified() == src.lastModified()) {
+                return@forEach
+            }
+            runCatching {
+                if (dst.exists()) dst.delete()
+                if (src.renameTo(dst) || runCatching {
+                        src.copyTo(dst, overwrite = true)
+                        dst.setLastModified(src.lastModified())
+                        true
+                    }.getOrDefault(false)
+                ) {
+                    moved++
+                }
+            }
+        }
+        // 中转目录用完就清，别在 /data/local/tmp 留垃圾（服务建的目录是 777，应用自己能删就先自己删）
+        if (!runCatching { File(realTmp).deleteRecursively() }.getOrDefault(false)) {
+            runCatching { exec(ctx, mode, "rm -rf '$realTmp'") }
+        }
+
+        // 清掉旧版本留下的哈希名副本：只有当同名的正常副本已经存在时才删，避免误删用户自己的文件
+        outDir.listFiles()?.forEach { old ->
+            if (!old.name.matches(Regex("[0-9a-f]{16,}\\.bin"))) return@forEach
+            val info = FaceFormat.parse(old)
+            if (!info.valid || info.name == null) return@forEach
+            val target = File(outDir, "${safeName(info.name)}.bin")
+            if (target.exists() && target.length() == old.length() && target != old) {
+                runCatching { old.delete() }
+            }
+        }
+
+        val total = outDir.listFiles()?.count { it.isFile && it.name.endsWith(".bin") } ?: moved
+        if (moved == 0) {
+            return Result(
+                pulled = 0,
+                found = total,
+                error = "找到表盘但没拷出来：${realNames.size} 个文件都在 100 KB 以下，或者中转目录写不进去",
+            )
+        }
+        return Result(pulled = moved, found = total)
+    }
+
+    /**
+     * 走 Shizuku 用户服务拉一遍。返回 (中转目录, 文件名) ；服务拿不到或没绑定成功返回 null，
+     * 让调用方退回到 newProcess 老路。
+     */
+    private fun tryServicePull(ctx: Context, onProgress: (String) -> Unit): Pair<String, List<String>>? {
+        val who = ShizukuShell.serviceId(ctx) ?: return null
+        onProgress("用户服务已就绪：$who")
+        val dst = "/data/local/tmp/facetool_pull"
+        val names = LinkedHashSet<String>()
+        var err: String? = null
+        var sawNoFile = false
+        for (dir in CACHE_DIRS) {
+            val raw = ShizukuShell.servicePull(ctx, dir, dst) ?: continue
+            when {
+                raw.startsWith("OK") -> raw.lines().drop(1)
+                    .map { it.trim() }
+                    .filter { it.endsWith(".bin") }
+                    .forEach { names.add(it) }
+                raw.contains("NO_FILE") -> sawNoFile = true
+                else -> if (err == null) err = raw.removePrefix("ERR:").trim()
+            }
+        }
+        if (names.isEmpty()) {
+            if (err != null) onProgress("用户服务复制失败：$err，改用命令通道再试")
+            if (sawNoFile) onProgress("用户服务扫过了，缓存目录里没有 100 KB 以上的表盘")
+            return null
+        }
+        return dst to names.toList()
     }
 }
