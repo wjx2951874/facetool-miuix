@@ -48,8 +48,18 @@ fun RootApp() {
         }
     }
 
-    when (page) {
-        0 -> HomeScreen(
+    when {
+        // 首次启动直接进引导；已引导过则从设置/首页进来，可以返回
+        state.guideOpen -> {
+            BackHandler(enabled = state.onboarded) { state.closeGuide() }
+            ModeGuideScreen(
+                state = state,
+                onClose = { state.closeGuide() },
+                allowBack = state.onboarded,
+            )
+        }
+
+        page == 0 -> HomeScreen(
             state = state,
             onOpenSettings = { page = 1 },
             onRequestAllFiles = openAllFiles,

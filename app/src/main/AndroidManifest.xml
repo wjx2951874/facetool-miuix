@@ -17,6 +17,7 @@
         <package android:name="com.mi.health" />
         <package android:name="com.xiaomi.hm.health" />
         <package android:name="com.xiaomi.wearable" />
+        <package android:name="moe.shizuku.manager" />
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
 

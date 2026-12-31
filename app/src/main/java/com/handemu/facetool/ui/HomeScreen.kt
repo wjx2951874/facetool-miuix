@@ -108,7 +108,7 @@ fun HomeScreen(
                     ArrowPreference(
                         title = "运行模式",
                         summary = "点这里切换 Shizuku / Root / 普通",
-                        onClick = onOpenSettings,
+                        onClick = { state.openGuide() },
                     )
                 }
             }

@@ -27,8 +27,8 @@ android {
         applicationId = "com.handemu.facetool"
         minSdk = 33
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     signingConfigs {
@@ -44,7 +44,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 默认开启：未压缩的 release 两个 dex 就有 24 MB。
+            // 若需临时跳过（例如排查 R8 裁错类），用 FACERELAY_NO_MINIFY=1。
+            isMinifyEnabled = System.getenv("FACERELAY_NO_MINIFY") != "1"
+            isShrinkResources = isMinifyEnabled
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystorePath != null && file(keystorePath).exists()) {
                 signingConfig = signingConfigs.getByName("release")

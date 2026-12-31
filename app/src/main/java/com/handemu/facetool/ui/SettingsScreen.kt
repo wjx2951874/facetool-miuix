@@ -56,28 +56,13 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
         ) {
             Spacer(Modifier.height(8.dp))
 
-            SectionTitle("运行模式")
+            SectionTitle("运行方式")
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    RadioButtonPreference(
-                        title = "普通模式",
-                        summary = "不用特权，只能把 .bin 手动导入进来",
-                        selected = state.mode == Mode.NORMAL,
-                        onClick = { state.applyMode(Mode.NORMAL) },
-                    )
-                    RadioButtonPreference(
-                        title = "Shizuku 模式",
-                        summary = "免 root，借 shell 身份读 Android/data 里的缓存",
-                        selected = state.mode == Mode.SHIZUKU,
-                        onClick = { state.applyMode(Mode.SHIZUKU) },
-                    )
-                    RadioButtonPreference(
-                        title = "Root 模式",
-                        summary = "需要 Magisk / KernelSU，比 Shizuku 稳",
-                        selected = state.mode == Mode.ROOT,
-                        onClick = { state.applyMode(Mode.ROOT) },
-                    )
-                }
+                ArrowPreference(
+                    title = "当前：${Mode.label(state.mode)}",
+                    summary = "点进去重选，能不能用会先帮你检测",
+                    onClick = { state.openGuide() },
+                )
             }
 
             Spacer(Modifier.height(16.dp))

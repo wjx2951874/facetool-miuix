@@ -1,4 +1,14 @@
-# Miuix / Compose 反射调用（Shizuku.newProcess 走反射）不需要额外规则；
-# 这里只做保险，避免 R8 把 Shizuku 的 binder 包装类裁掉。
+# ===== R8 保留规则 =====
+# 本应用唯一依赖反射的地方是 Shizuku：ShizukuShell 通过反射调 Shizuku.newProcess，
+# 并把结果强转成 java.lang.Process；binder 侧还有 moe.shizuku.server.* 接口。
 -keep class rikka.shizuku.** { *; }
 -keep class moe.shizuku.** { *; }
+-dontwarn rikka.shizuku.**
+-dontwarn moe.shizuku.**
+
+# Shizuku 的 provider 在清单里声明，会被 AAPT 保留；这里再兜一层，防跨版本裁剪。
+-keep class rikka.shizuku.ShizukuProvider { *; }
+
+# Compose / Miuix 的运行时反射使用极少，保留注解与内部类名便于崩溃栈定位
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile

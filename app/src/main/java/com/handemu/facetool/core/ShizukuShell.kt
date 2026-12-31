@@ -1,5 +1,8 @@
 package com.handemu.facetool.core
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import rikka.shizuku.Shizuku
 
 /**
@@ -13,6 +16,33 @@ object ShizukuShell {
     fun alive(): Boolean = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
 
     fun granted(): Boolean = runCatching { Shizuku.checkSelfPermission() == 0 }.getOrDefault(false)
+
+    /** 装没装 Shizuku：pingBinder 失败不代表没装，得问包管理器（manifest 里已声明可见性）。 */
+    fun installed(ctx: Context): Boolean = runCatching {
+        ctx.packageManager.getPackageInfo("moe.shizuku.manager", 0)
+        true
+    }.getOrDefault(false)
+
+    /** 拉起来让用户启动服务；拉不动就直接开官网下载页。 */
+    fun openManager(ctx: Context) {
+        val launched = runCatching {
+            ctx.startActivity(
+                Intent(Intent.ACTION_MAIN)
+                    .setClassName("moe.shizuku.manager", "moe.shizuku.manager.MainActivity")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.isSuccess
+        if (!launched) openInstallPage(ctx)
+    }
+
+    fun openInstallPage(ctx: Context) {
+        runCatching {
+            ctx.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
 
     fun request() {
         runCatching { Shizuku.requestPermission(REQ) }

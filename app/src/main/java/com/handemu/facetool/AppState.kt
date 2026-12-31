@@ -48,17 +48,86 @@ class AppState(private val ctx: Context) {
         private set
     var shizukuReady by mutableStateOf(ShizukuShell.alive() && ShizukuShell.granted())
         private set
+    var shizukuAlive by mutableStateOf(ShizukuShell.alive())
+        private set
     var rootAvailable by mutableStateOf(false)
+        private set
+    var rootChecking by mutableStateOf(false)
         private set
     var watchActive by mutableStateOf(false)
         private set
 
+    /** 首次进入要过一遍引导页；之后可从设置/首页随时回来重选。 */
+    var guideOpen by mutableStateOf(!Prefs.onboarded(ctx))
+        private set
+
     val outPath: String get() = Storage.outDir().absolutePath
+
+    /** 是否已经过完首屏引导（决定引导页能不能返回） */
+    val onboarded: Boolean get() = Prefs.onboarded(ctx)
+
+    fun openGuide() {
+        guideOpen = true
+        detectRoot()
+    }
+
+    fun closeGuide() {
+        guideOpen = false
+    }
+
+    /** 真跑一次 su -c id，而不是只看开关——没 root 的机器上按钮要置灰。 */
+    fun detectRoot() {
+        if (rootChecking) return
+        rootChecking = true
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { RootShell.available() }
+            rootAvailable = ok
+            rootChecking = false
+        }
+    }
 
     fun refreshPermissions() {
         hasAllFiles = Environment.isExternalStorageManager()
-        shizukuReady = ShizukuShell.alive() && ShizukuShell.granted()
+        shizukuAlive = ShizukuShell.alive()
+        shizukuReady = shizukuAlive && ShizukuShell.granted()
         refreshFaces()
+    }
+
+    /** 引导页里选模式：只切模式，不关引导——关不关由底部主按钮决定。 */
+    fun selectMode(value: String): Boolean {
+        if (value == Mode.ROOT && !rootAvailable) {
+            toast("没检测到 root，先刷 Magisk / KernelSU")
+            return false
+        }
+        applyMode(value)
+        return true
+    }
+
+    /** 引导页里点 Shizuku：当场拉起授权弹窗，等它回来。 */
+    fun requestShizukuAuth() {
+        if (!ShizukuShell.alive()) {
+            toast("Shizuku 没在运行，先打开它并用无线调试启动")
+            return
+        }
+        ShizukuShell.request()
+        scope.launch {
+            repeat(30) {
+                kotlinx.coroutines.delay(500)
+                val granted = withContext(Dispatchers.IO) { ShizukuShell.alive() && ShizukuShell.granted() }
+                if (granted) {
+                    shizukuAlive = true
+                    shizukuReady = true
+                    applyMode(Mode.SHIZUKU)
+                    return@launch
+                }
+            }
+            toast("还没拿到授权，在 Shizuku 里点「允许」后再点一次")
+        }
+    }
+
+    fun finishGuide() {
+        Prefs.setOnboarded(ctx, true)
+        guideOpen = false
     }
 
     fun refreshFaces() {
@@ -93,18 +162,7 @@ class AppState(private val ctx: Context) {
         Prefs.setTarget(ctx, pkg)
     }
 
-    fun requestShizuku() {
-        if (!ShizukuShell.alive()) {
-            toast("Shizuku 没在运行，先打开 Shizuku 并用无线调试启动")
-            return
-        }
-        ShizukuShell.request()
-        scope.launch {
-            kotlinx.coroutines.delay(800)
-            withContext(Dispatchers.IO) { ShizukuShell.alive() && ShizukuShell.granted() }
-            refreshPermissions()
-        }
-    }
+    fun requestShizuku() = requestShizukuAuth()
 
     fun startWatch() {
         if (!Mode.canAutoScan(mode)) {
