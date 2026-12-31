@@ -75,6 +75,13 @@ object Puller {
             if (viaService != null) {
                 return finishPull(ctx, mode, outDir, viaService.first, viaService.second, onProgress)
             }
+            // 服务没起来就别再退到 newProcess 那条 25 秒×4 的命令循环——那只会白等两分钟，
+            // 直接把绑定失败的真实原因报出来。
+            return Result(
+                error = "Shizuku 用户服务没起来：" +
+                    (ShizukuShell.lastError ?: "未知原因") +
+                    "（Shizuku v${ShizukuShell.shizukuVersion()}）",
+            )
         }
 
         var pullOk = false
@@ -237,7 +244,10 @@ object Puller {
      * 让调用方退回到 newProcess 老路。
      */
     private fun tryServicePull(ctx: Context, onProgress: (String) -> Unit): Pair<String, List<String>>? {
-        val who = ShizukuShell.serviceId(ctx) ?: return null
+        val who = ShizukuShell.serviceId(ctx) ?: run {
+            if (ShizukuShell.lastError == null) ShizukuShell.lastError = "Binder 通了但 serviceId 没返回"
+            return null
+        }
         onProgress("用户服务已就绪：$who")
         val dst = "/data/local/tmp/facetool_pull"
         val names = LinkedHashSet<String>()

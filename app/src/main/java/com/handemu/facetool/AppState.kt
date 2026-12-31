@@ -173,6 +173,13 @@ class AppState(private val ctx: Context) {
                     }
                     else -> "普通模式（读不到缓存目录）"
                 }}")
+                if (mode == Mode.SHIZUKU) {
+                    val id = ShizukuShell.serviceId(ctx)
+                    sb.appendLine(
+                        "用户服务：" + (id ?: ("没起来 → " + (ShizukuShell.lastError ?: "未知"))) +
+                            "（Shizuku v${ShizukuShell.shizukuVersion()}）",
+                    )
+                }
                 sb.appendLine("通道自测：" + Puller.probe(ctx, mode).trim().replace("\n", " / "))
                 sb.appendLine("所有文件访问：${if (hasAllFiles) "已授权" else "未授权（导入文件会失败）"}")
                 sb.appendLine()

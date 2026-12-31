@@ -13,6 +13,7 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# Shizuku 用户服务：只在 bindUserService 里按类名引用，R8 会当成没用到的类删掉
+# Shizuku 用户服务：Shizuku 按类名反射 newInstance，R8 会当成没用到的类删掉或无参构造
 -keep class com.handemu.facetool.core.PullService { *; }
+-keepclassmembers class com.handemu.facetool.core.PullService { <init>(); }
 -keep class moe.shizuku.server.** { *; }

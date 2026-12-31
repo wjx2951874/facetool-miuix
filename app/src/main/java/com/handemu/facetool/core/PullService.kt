@@ -1,50 +1,43 @@
 package com.handemu.facetool.core
 
-import android.app.Service
-import android.content.Intent
-import android.os.IBinder
 import android.os.Parcel
 import java.io.File
 import moe.shizuku.server.IUserService
 
 /**
- * Shizuku 用户服务：由 Shizuku 以 shell（uid 2000）身份拉起，跑在 :shizuku 独立进程里。
+ * Shizuku 用户服务。
  *
- * 这是替代 `Shizuku.newProcess` 的方案——那条一次性反射接口在 Android 14+/HyperOS 上
- * 经常拿回一个没有任何输出的死进程。用户服务是常驻的 Binder，服务进程本身就是 shell，
- * 文件权限问题、stdout 管道问题都绕过去了：它直接把表盘复制到 /data/local/tmp 下的中转目录，
- * 再把文件名通过 Binder 报回来，应用按名字去读那几份 644 文件。
+ * 注意它不是 Android 的 Service —— Shizuku 会把本类按全类名加载进自己启动的进程
+ * （uid 2000，也就是 shell），用无参构造 `newInstance()` 出来直接当 IBinder 用，所以
+ * 清单里不能声明 <service>，并且必须有公开无参构造（见 Shizuku-API 的 UserService#create）。
+ *
+ * 跑在 shell 里意味着它读 /sdcard/Android/data/<别的应用> 不受沙箱限制，也不需要任何输出管道：
+ * 直接把表盘复制到 /data/local/tmp 下的中转目录，再通过 Binder 把文件名报回应用。
  */
-class PullService : Service() {
+class PullService : IUserService.Stub() {
 
-    override fun onBind(intent: Intent?): IBinder = FaceBinder()
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
-
-    private inner class FaceBinder : IUserService.Stub() {
-
-        override fun destroy() {
-            runCatching { stopSelf() }
-        }
-
-        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-            when (code) {
-                CODE_ID -> {
-                    reply?.writeString(describeSelf())
-                    return true
-                }
-                CODE_PULL -> {
-                    val src = data.readString().orEmpty()
-                    val dst = data.readString().orEmpty()
-                    reply?.writeString(pullInto(src, dst))
-                    return true
-                }
-            }
-            return super.onTransact(code, data, reply, flags)
-        }
+    // 只要一个无参构造：Shizuku 先找 (Context) 构造，找不到就退回无参，两者都有才需要都写。
+    override fun destroy() {
+        // 进程由 Shizuku 管理，这里不用也不该自己退出
     }
 
-    /** 服务自己是什么身份：给界面上的「通道自测」用，一眼看出是不是 uid 2000。 */
+    override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+        when (code) {
+            CODE_ID -> {
+                reply?.writeString(describeSelf())
+                return true
+            }
+            CODE_PULL -> {
+                val src = data.readString().orEmpty()
+                val dst = data.readString().orEmpty()
+                reply?.writeString(pullInto(src, dst))
+                return true
+            }
+        }
+        return super.onTransact(code, data, reply, flags)
+    }
+
+    /** 服务自己是什么身份：给「通道自测」用，一眼看出是不是 uid 2000。 */
     private fun describeSelf(): String {
         val uid = android.os.Process.myUid()
         val name = System.getProperty("user.name") ?: ""
@@ -75,9 +68,8 @@ class PullService : Service() {
                 runCatching { if (target.exists()) target.delete() }
                 val ok = runCatching { f.copyTo(target, overwrite = true) }.isSuccess
                 if (!ok || target.length() != f.length()) {
-                    return "ERR:复制失败：${f.name}（长度 ${f.length()} / 写入 ${target.length()}）"
+                    return "ERR:复制失败：${f.name}（源 ${f.length()} / 写入 ${target.length()}）"
                 }
-                target.setReadable(true, false)
                 runCatching { Runtime.getRuntime().exec(arrayOf("chmod", "644", target.absolutePath)).waitFor() }
                 copied.append(f.name).append('\n')
             }

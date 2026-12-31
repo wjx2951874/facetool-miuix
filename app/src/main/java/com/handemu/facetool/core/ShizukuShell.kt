@@ -118,6 +118,9 @@ object ShizukuShell {
     // newProcess 在 Android 14+/HyperOS 上经常返回一个无输出的死进程；用户服务是常驻 Binder，
     // 服务进程本身就是 uid 2000 的 shell，读写 Android/data 与中转目录都不受应用沙箱限制。
 
+    /** 最近一次绑定用户服务失败的原因，直接显示到界面上，别再把真实原因吞掉。 */
+    @Volatile var lastError: String? = null
+
     @Volatile private var serviceBinder: IBinder? = null
     @Volatile private var serviceArgs: Shizuku.UserServiceArgs? = null
     @Volatile private var serviceLatch = CountDownLatch(0)
@@ -136,7 +139,13 @@ object ShizukuShell {
     /** 拿到用户服务 Binder；没授权、Shizuku 没启动或绑定超时都返回 null。 */
     fun service(ctx: Context, waitMs: Long = 6_000): IBinder? {
         serviceBinder?.let { if (it.isBinderAlive) return it }
-        if (!alive() || !granted()) return null
+        if (!alive()) { lastError = "Shizuku 服务没启动（pingBinder 失败）"; return null }
+        if (!granted()) { lastError = "Shizuku 没给授权"; return null }
+        if (shizukuVersion() in 0 until 10) {
+            lastError = "Shizuku v${shizukuVersion()} 太老，用户服务要 API 10 以上"
+            return null
+        }
+        lastError = null
         runCatching {
             val args = serviceArgs ?: Shizuku.UserServiceArgs(
                 ComponentName(ctx.packageName, PullService::class.java.name),
@@ -149,10 +158,18 @@ object ShizukuShell {
                 .also { serviceArgs = it }
             serviceLatch = CountDownLatch(1)
             Shizuku.bindUserService(args, serviceConn)
-            serviceLatch.await(waitMs, TimeUnit.MILLISECONDS)
+            if (!serviceLatch.await(waitMs, TimeUnit.MILLISECONDS)) {
+                lastError = "绑定超时：Shizuku ${shizukuVersion()} 没有回调 onServiceConnected"
+            }
+        }.onFailure {
+            val cause = (it as? java.lang.reflect.InvocationTargetException)?.targetException ?: it
+            lastError = "bindUserService 抛错：${cause.javaClass.simpleName}: ${cause.message}"
         }
         return serviceBinder
     }
+
+    /** Shizuku 自己的版本号，用来区分是不是宿主版本太老不支持用户服务。 */
+    fun shizukuVersion(): Int = runCatching { Shizuku.getVersion() }.getOrDefault(-1)
 
     fun releaseService() {
         val args = serviceArgs ?: return

@@ -41,12 +41,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Shizuku 用户服务：由 Shizuku 以 shell 身份拉起，跑在 :shizuku 进程里，Binder 直连 -->
-        <service
-            android:name=".core.PullService"
-            android:process=":shizuku"
-            android:exported="false" />
-
         <!-- Shizuku 的授权通道：没有这个 provider，Shizuku 无法把 binder 交给本应用 -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
