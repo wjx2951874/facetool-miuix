@@ -107,9 +107,11 @@ class PullService : IUserService.Stub() {
             if (!dst.exists() && !dst.mkdirs()) return "ERR:建不了中转目录：$dstDir"
             runCatching { Runtime.getRuntime().exec(arrayOf("chmod", "777", dstDir)).waitFor() }
 
-            // 只按体积筛，不认扩展名：小米缓存的表盘文件名不一定带 .bin
+            // 体积只是初筛；真正判定是不是表盘要看文件头魔数（缓存目录里混着别的文件）
             val all = src.listFiles()?.filter { it.isFile } ?: emptyList()
-            val picked = all.filter { it.length() >= 102_400 }.sortedByDescending { it.lastModified() }
+            val picked = all
+                .filter { it.length() >= 102_400 && FaceFormat.isFace(it) }
+                .sortedByDescending { it.lastModified() }
             if (picked.isEmpty()) {
                 val maxLen = all.maxOfOrNull { it.length() } ?: 0
                 return "ERR:NO_FILE 目录里 ${all.size} 个文件，最大的 $maxLen 字节"

@@ -195,6 +195,8 @@ object Puller {
             // 提取出来先叫表盘名.bin；「已破解」是下一步真改头部之后才加的后缀，
             // 不然还没改就被叫破解版，跟破解产物混在一起分不清。
             val info = FaceFormat.parse(src)
+            // 不是表盘就别搬进来：缓存目录里还有别的上百 KB 的文件（老版本会误收成 data.bin）
+            if (!info.valid) return@forEach
             val base = safeName(info.name ?: src.nameWithoutExtension)
             val dst = File(outDir, "$base.bin")
             // 同名同大小同 mtime 就是没变，跳过不计数
@@ -216,6 +218,13 @@ object Puller {
         // 中转目录用完就清，别在 /data/local/tmp 留垃圾（服务建的目录是 777，应用自己能删就先自己删）
         if (!runCatching { File(realTmp).deleteRecursively() }.getOrDefault(false)) {
             runCatching { exec(ctx, mode, "rm -rf '$realTmp'") }
+        }
+
+        // 清掉以前误收进来的非表盘文件（列表里显示“解析失败”那种）
+        outDir.listFiles()?.forEach { f ->
+            if (f.isFile && f.name.endsWith(".bin", ignoreCase = true) && !FaceFormat.isFace(f)) {
+                runCatching { f.delete() }
+            }
         }
 
         // 清掉旧版本留下的哈希名副本：只有当同名的正常副本已经存在时才删，避免误删用户自己的文件

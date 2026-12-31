@@ -33,6 +33,19 @@ object FaceFormat {
         val error: String? = null,
     )
 
+    /** 只看开头 4 字节是不是本格式的魔数：缓存目录里混着的别的大文件就靠它剔掉。 */
+    fun isFace(file: File): Boolean = runCatching {
+        file.inputStream().use { input ->
+            val head = ByteArray(4)
+            if (input.read(head) != 4) return false
+            val magic = (head[0].toInt() and 0xFF) or
+                ((head[1].toInt() and 0xFF) shl 8) or
+                ((head[2].toInt() and 0xFF) shl 16) or
+                ((head[3].toInt() and 0xFF) shl 24)
+            magic == MAGIC
+        }
+    }.getOrDefault(false)
+
     fun parse(file: File): Info = runCatching {
         val head = ByteArray(HEAD_BYTES)
         val read = file.inputStream().use { it.read(head) }
