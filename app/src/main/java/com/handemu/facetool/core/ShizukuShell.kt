@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.net.Uri
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.os.Parcel
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -121,49 +123,81 @@ object ShizukuShell {
     /** 最近一次绑定用户服务失败的原因，直接显示到界面上，别再把真实原因吞掉。 */
     @Volatile var lastError: String? = null
 
+    /** 绑定与调用的逐步轨迹：回调有没有来、binder 是不是空、transact 返回什么，一次问清。 */
+    private val trace = StringBuilder()
+
+    private fun note(line: String) {
+        if (trace.length > 1200) trace.delete(0, trace.length - 800)
+        trace.append(line).append(" · ")
+    }
+
+    fun traceText(): String = trace.toString().trim().trimEnd('·').trim()
+
     @Volatile private var serviceBinder: IBinder? = null
     @Volatile private var serviceArgs: Shizuku.UserServiceArgs? = null
     @Volatile private var serviceLatch = CountDownLatch(0)
+    @Volatile private var boundCallbacks = 0
 
     private val serviceConn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            boundCallbacks++
             serviceBinder = service
+            note("回调#${boundCallbacks}：binder=${if (service == null) "空" else "已拿到"}")
+            if (service == null) lastError = "Shizuku 回调来了但 binder 是空的（它自己实例化服务失败）"
             serviceLatch.countDown()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             serviceBinder = null
+            note("服务断开")
         }
     }
 
     /** 拿到用户服务 Binder；没授权、Shizuku 没启动或绑定超时都返回 null。 */
-    fun service(ctx: Context, waitMs: Long = 6_000): IBinder? {
+    fun service(ctx: Context, waitMs: Long = 8_000): IBinder? {
         serviceBinder?.let { if (it.isBinderAlive) return it }
         if (!alive()) { lastError = "Shizuku 服务没启动（pingBinder 失败）"; return null }
         if (!granted()) { lastError = "Shizuku 没给授权"; return null }
-        if (shizukuVersion() in 0 until 10) {
-            lastError = "Shizuku v${shizukuVersion()} 太老，用户服务要 API 10 以上"
+        val ver = shizukuVersion()
+        if (ver in 0 until 10) {
+            lastError = "Shizuku v$ver 太老，用户服务要 API 10 以上"
             return null
         }
         lastError = null
-        runCatching {
-            val args = serviceArgs ?: Shizuku.UserServiceArgs(
+        val args = runCatching {
+            serviceArgs ?: Shizuku.UserServiceArgs(
                 ComponentName(ctx.packageName, PullService::class.java.name),
             )
                 .daemon(false)
-                .processNameSuffix(":shizuku")
+                .processNameSuffix("shizuku")
                 .version(com.handemu.facetool.BuildConfig.VERSION_CODE)
                 .tag("facetool")
                 .debuggable(false)
                 .also { serviceArgs = it }
-            serviceLatch = CountDownLatch(1)
-            Shizuku.bindUserService(args, serviceConn)
-            if (!serviceLatch.await(waitMs, TimeUnit.MILLISECONDS)) {
-                lastError = "绑定超时：Shizuku ${shizukuVersion()} 没有回调 onServiceConnected"
-            }
-        }.onFailure {
-            val cause = (it as? java.lang.reflect.InvocationTargetException)?.targetException ?: it
-            lastError = "bindUserService 抛错：${cause.javaClass.simpleName}: ${cause.message}"
+        }.getOrElse {
+            lastError = "拼 UserServiceArgs 失败：" + (it.message ?: it.javaClass.simpleName)
+            return null
+        }
+        note("api=v$ver 类=${PullService::class.java.name}")
+
+        serviceLatch = CountDownLatch(1)
+        // bindUserService 的回调走主线程消息队列，用后台线程直接调容易等不到，统一投到主线程再等
+        val posted = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post {
+            runCatching { Shizuku.bindUserService(args, serviceConn) }
+                .onFailure {
+                    val cause = (it as? java.lang.reflect.InvocationTargetException)?.targetException ?: it
+                    lastError = "bindUserService 抛错：${cause.javaClass.simpleName}: ${cause.message}"
+                    note("bind 抛错")
+                }
+                .onSuccess { note("bind 调用返回") }
+            posted.countDown()
+        }
+        posted.await(2_000, TimeUnit.MILLISECONDS)
+
+        if (!serviceLatch.await(waitMs, TimeUnit.MILLISECONDS) && lastError == null) {
+            lastError = "绑定超时：${waitMs / 1000} 秒内没有 onServiceConnected 回调"
+            note("等回调超时")
         }
         return serviceBinder
     }
@@ -178,20 +212,33 @@ object ShizukuShell {
     }
 
     private fun call(ctx: Context, code: Int, body: (Parcel) -> Unit): String? {
-        val b = service(ctx) ?: return null
+        val b = service(ctx)
+        if (b == null) {
+            if (lastError == null) lastError = "拿不到用户服务 binder"
+            return null
+        }
         return runCatching {
             val data = Parcel.obtain()
             val reply = Parcel.obtain()
             try {
                 data.writeInterfaceToken(IUserService.DESCRIPTOR)
                 body(data)
-                if (!b.transact(code, data, reply, 0)) return null
+                val ok = b.transact(code, data, reply, 0)
+                note("transact($code)=$ok")
+                if (!ok) {
+                    lastError = "服务拒绝了 transact($code)：服务端不是本应用的用户服务类"
+                    return null
+                }
                 reply.readString()
             } finally {
                 data.recycle()
                 reply.recycle()
             }
-        }.getOrNull()
+        }.getOrElse {
+            lastError = "调用服务异常：${it.javaClass.simpleName}: ${it.message}"
+            note("调用异常")
+            null
+        }
     }
 
     /** 服务进程自报身份，用来分辨「服务真起来了」和「绑定了个空壳」。 */

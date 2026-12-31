@@ -80,7 +80,8 @@ object Puller {
             return Result(
                 error = "Shizuku 用户服务没起来：" +
                     (ShizukuShell.lastError ?: "未知原因") +
-                    "（Shizuku v${ShizukuShell.shizukuVersion()}）",
+                    "（v${ShizukuShell.shizukuVersion()}）" +
+                    ShizukuShell.traceText().take(220).let { if (it.isEmpty()) "" else "｜$it" },
             )
         }
 
