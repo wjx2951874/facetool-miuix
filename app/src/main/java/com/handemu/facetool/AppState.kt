@@ -61,7 +61,6 @@ class AppState(private val ctx: Context) {
 
     var hasAllFiles by mutableStateOf(Environment.isExternalStorageManager())
         private set
-        private set
     var shizukuReady by mutableStateOf(ShizukuShell.alive() && ShizukuShell.granted())
         private set
     var shizukuAlive by mutableStateOf(ShizukuShell.alive())

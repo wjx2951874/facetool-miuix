@@ -264,10 +264,10 @@ private fun ListTab(text: String, selected: Boolean, onClick: () -> Unit) {
         text = text,
         fontSize = 12.sp,
         fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-        color = if (selected) color.onPrimary else color.onSurface.copy(alpha = 0.55f),
+        color = if (selected) color.primary else color.onSurface.copy(alpha = 0.55f),
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selected) color.primary else Color.Transparent)
+            .background(if (selected) color.primary.copy(alpha = 0.16f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
     )
