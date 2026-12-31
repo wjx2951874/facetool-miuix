@@ -59,15 +59,16 @@ jobs:
           FACERELAY_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleRelease --stacktrace
 
-      - name: Verify signature
-        run: |
-          APK=app/build/outputs/apk/release/app-release.apk
-          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -v | tail -1)
-          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: facetool-miuix-release
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      # 先传产物再校验，校验出岔子也不会丢包
+      - name: Verify signature
+        run: |
+          SDK=$(sed -n 's/^sdk.dir=//p' local.properties)
+          APKSIGNER=$(ls "$SDK"/build-tools/*/apksigner | tail -1)
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk
