@@ -250,30 +250,51 @@ object Puller {
             return null
         }
         onProgress("用户服务已就绪：$who")
+
+        // 写死的四个路径在部分机型/ROM 上服务根本看不见，交给服务自己扫 Android/data
+        val scanned = ShizukuShell.serviceScan(ctx)
+        if (scanned == null || !scanned.startsWith("OK")) {
+            ShizukuShell.lastError = (scanned ?: "扫描没返回").removePrefix("ERR:").trim()
+            return null
+        }
+        val dirs = scanned.lines().drop(1).mapNotNull { line ->
+            val parts = line.split('|')
+            if (parts.size != 3) return@mapNotNull null
+            val count = parts[1].toIntOrNull() ?: 0
+            val max = parts[2].toLongOrNull() ?: 0L
+            ScanHit(parts[0], count, max)
+        }
+        if (dirs.isEmpty()) {
+            ShizukuShell.lastError = "服务没扫到任何 WatchFace 目录"
+            return null
+        }
+        onProgress("扫到 ${dirs.size} 个缓存目录：" + dirs.joinToString("、") { "${it.path.substringAfterLast('/')}(${it.count})" })
+
         val dst = "/data/local/tmp/facetool_pull"
         val names = LinkedHashSet<String>()
         var err: String? = null
-        var sawNoFile = false
-        for (dir in CACHE_DIRS) {
-            val raw = ShizukuShell.servicePull(ctx, dir, dst) ?: continue
+        for (hit in dirs) {
+            val raw = ShizukuShell.servicePull(ctx, hit.path, dst) ?: continue
             when {
-                // 服务侧只按体积筛过，这里不再按扩展名过滤，名字原样收下
                 raw.startsWith("OK") -> raw.lines().drop(1)
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }
                     .forEach { names.add(it) }
-                raw.contains("NO_FILE") -> sawNoFile = true
+                raw.contains("NO_FILE") -> Unit
                 else -> if (err == null) err = raw.removePrefix("ERR:").trim()
             }
         }
         if (names.isEmpty()) {
-            ShizukuShell.lastError = when {
-                err != null -> "服务复制失败：$err"
-                sawNoFile -> "服务扫完了，缓存目录里没有 100 KB 以上的表盘（可能还没在小米运动健康里下载过表盘）"
-                else -> "服务扫完了，一个文件都没选出来"
+            ShizukuShell.lastError = if (err != null) {
+                "服务复制失败：$err"
+            } else {
+                "扫到的目录里没有 100 KB 以上的文件：" +
+                    dirs.joinToString("、") { "${it.path}(${it.count} 个，最大 ${it.max / 1024} KB)" }
             }
             return null
         }
         return dst to names.toList()
     }
+
+    private data class ScanHit(val path: String, val count: Int, val max: Long)
 }

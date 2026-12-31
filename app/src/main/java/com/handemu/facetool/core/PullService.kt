@@ -33,6 +33,10 @@ class PullService : IUserService.Stub() {
                 reply?.writeString(pullInto(src, dst))
                 return true
             }
+            CODE_SCAN -> {
+                reply?.writeString(scan())
+                return true
+            }
         }
         return super.onTransact(code, data, reply, flags)
     }
@@ -45,7 +49,50 @@ class PullService : IUserService.Stub() {
     }
 
     /**
-     * 把 srcDir 下体积达标的 .bin 复制到 dstDir，权限放开到 644 让应用能读。
+     * 自己去找表盘缓存目录：不从写死的四个路径里挑，而是把 Android/data 下所有
+     * 名字像小米运动健康的包都翻一遍，再找它们下面的 WatchFace 目录。
+     * 每个找到的路径报一行 "目录|文件数|最大字节"，找不到就说清楚是没权限还是没这个包。
+     */
+    private fun scan(): String {
+        val bases = listOf("/storage/emulated/0", "/sdcard", "/storage/self/primary")
+        val roots = LinkedHashSet<File>()
+        for (b in bases) {
+            val dataDir = File(b, "Android/data")
+            if (dataDir.isDirectory) roots.add(dataDir)
+        }
+        if (roots.isEmpty()) {
+            return "ERR:看不到 Android/data（uid=" + android.os.Process.myUid() + "）"
+        }
+
+        val hits = LinkedHashSet<File>()
+        for (root in roots) {
+            root.listFiles()?.forEach { pkg ->
+                val n = pkg.name.lowercase()
+                if (n.contains("health") || n.contains("xiaomi") || n.contains("wearable") ||
+                    n.contains("mi.") || n.contains("hm.")
+                ) {
+                    pkg.walkTopDown().maxDepth(4)
+                        .filter { it.isDirectory && it.name.equals("WatchFace", ignoreCase = true) }
+                        .forEach { hits.add(it) }
+                }
+            }
+        }
+        if (hits.isEmpty()) {
+            val pkgs = roots.first().listFiles()?.joinToString(",") { it.name } ?: "（列不出来）"
+            return "ERR:Android/data 下没有找到 WatchFace 目录，现有包：" + pkgs.take(400)
+        }
+
+        val sb = StringBuilder("OK")
+        for (dir in hits) {
+            val files = dir.listFiles()?.filter { it.isFile } ?: emptyList()
+            val max = files.maxOfOrNull { it.length() } ?: 0
+            sb.append('\n').append(dir.absolutePath).append('|').append(files.size).append('|').append(max)
+        }
+        return sb.toString()
+    }
+
+    /**
+     * 把 srcDir 下体积达标的文件复制到 dstDir，权限放开到 644 让应用能读。
      * 返回 "OK\n<文件名>" 或 "ERR:<原因>"，让应用侧能把真实原因显示出来。
      */
     private fun pullInto(srcDir: String, dstDir: String): String {
@@ -85,5 +132,6 @@ class PullService : IUserService.Stub() {
         /** 与 IUserService.destroy() 的 transaction code（1）错开，避免和 aidl 生成的桩打架。 */
         const val CODE_ID = 2001
         const val CODE_PULL = 2002
+        const val CODE_SCAN = 2003
     }
 }

@@ -244,6 +244,9 @@ object ShizukuShell {
     /** 服务进程自报身份，用来分辨「服务真起来了」和「绑定了个空壳」。 */
     fun serviceId(ctx: Context): String? = call(ctx, PullService.CODE_ID) { }
 
+    /** 让服务自己扫出真实的表盘缓存目录，每行 "目录|文件数|最大字节"。 */
+    fun serviceScan(ctx: Context): String? = call(ctx, PullService.CODE_SCAN) { }
+
     /** 让服务把某个缓存目录里的表盘复制到中转目录，返回 "OK\n名字..." 或 "ERR:..."。 */
     fun servicePull(ctx: Context, srcDir: String, dstDir: String): String? =
         call(ctx, PullService.CODE_PULL) { p ->
