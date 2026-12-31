@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
  * 覆盖同名文件、只追加内容时它不会触发。这里补上了 du -sk 的占用量。
  */
 class WatchLoop(
+    private val ctx: android.content.Context,
     private val modeProvider: () -> String,
     private val onNew: () -> Unit,
     private val onError: (String) -> Unit,
@@ -35,7 +36,7 @@ class WatchLoop(
                     onError("普通模式无法监听，先切到 Shizuku 或 Root")
                     break
                 }
-                val sig = Puller.signature(mode)
+                val sig = Puller.signature(ctx, mode)
                 if (sig == null) {
                     failures++
                     if (failures > 3) {

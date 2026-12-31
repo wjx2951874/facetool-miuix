@@ -32,6 +32,7 @@ class AppState(private val ctx: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val watch = WatchLoop(
+        ctx = ctx,
         modeProvider = { mode },
         onNew = { scan(auto = true) },
         onError = { msg -> toast(msg); stopWatch() },
@@ -172,13 +173,13 @@ class AppState(private val ctx: Context) {
                     }
                     else -> "普通模式（读不到缓存目录）"
                 }}")
-                sb.appendLine("通道自测：" + Puller.probe(mode).trim().replace("\n", " / "))
+                sb.appendLine("通道自测：" + Puller.probe(ctx, mode).trim().replace("\n", " / "))
                 sb.appendLine("所有文件访问：${if (hasAllFiles) "已授权" else "未授权（导入文件会失败）"}")
                 sb.appendLine()
                 sb.appendLine("缓存目录：")
                 var anyHit = false
                 Puller.CACHE_DIRS.forEach { dir ->
-                    val n = Puller.countFiles(mode, dir)
+                    val n = Puller.countFiles(ctx, mode, dir)
                     val short = dir.removePrefix("/storage/emulated/0").removePrefix("/sdcard")
                     if (n == null) {
                         sb.appendLine("· $short → 不存在")

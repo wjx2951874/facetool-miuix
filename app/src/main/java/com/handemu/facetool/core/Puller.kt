@@ -45,16 +45,16 @@ object Puller {
             "done; " +
             "chmod 666 '$tmpPath'/*.bin 2>/dev/null; echo PULL_OK; else echo NO_DIR; fi"
 
-    private fun exec(mode: String, cmd: String): String = when (mode) {
-        Mode.SHIZUKU -> ShizukuShell.exec(cmd, 25_000)
+    private fun exec(ctx: Context?, mode: String, cmd: String): String = when (mode) {
+        Mode.SHIZUKU -> ShizukuShell.exec(ctx, cmd, 25_000)
         Mode.ROOT -> RootShell.exec(cmd, 25_000)
         else -> LocalShell.exec(cmd, 25_000)
     }
 
     /** 通道自测：真跑一条命令回来，用于设置页自检时定位「到底是哪一步不通」。 */
-    fun probe(mode: String): String = when (mode) {
+    fun probe(ctx: Context?, mode: String): String = when (mode) {
         Mode.NORMAL -> "普通模式不跑命令"
-        else -> exec(mode, "id; echo ---; ls -d '$TMP_DIR' 2>/dev/null || echo 无中转目录")
+        else -> exec(ctx, mode, "id; echo ---; ls -d '$TMP_DIR' 2>/dev/null || echo 无中转目录")
     }
 
     fun pull(ctx: Context, mode: String, onProgress: (String) -> Unit = {}): Result {
@@ -73,7 +73,7 @@ object Puller {
         var fail: String? = null
         for (dir in CACHE_DIRS) {
             onProgress("正在扫描：${dir.removePrefix("/storage/emulated/0")}")
-            val raw = exec(mode, command(dir, tmpPath))
+            val raw = exec(ctx, mode, command(dir, tmpPath))
             if (raw.startsWith(SHELL_ERR)) {
                 // 一个目录出岔子不代表别的目录也不行，记下来接着扫
                 if (fail == null) fail = raw.removePrefix(SHELL_ERR).trim()
@@ -84,7 +84,7 @@ object Puller {
         }
 
         if (!pullOk && fail != null) {
-            runCatching { exec(mode, "rm -rf '$tmpPath'") }
+            runCatching { exec(ctx, mode, "rm -rf '$tmpPath'") }
             return Result(error = "通道没跑通：$fail")
         }
         if (!pullOk) {
@@ -99,7 +99,7 @@ object Puller {
 
         // 特权通道下应用自己 list 不了 /data/local/tmp，让 shell 把文件名报回来
         val names: List<String> = if (privileged) {
-            exec(mode, "ls -1 '$tmpPath' 2>/dev/null")
+            exec(ctx, mode, "ls -1 '$tmpPath' 2>/dev/null")
                 .lines().map { it.trim() }.filter { it.endsWith(".bin") }
         } else {
             File(tmpPath).listFiles()?.map { it.name }?.filter { it.endsWith(".bin") } ?: emptyList()
@@ -114,18 +114,18 @@ object Puller {
             onProgress("换个中转目录再试一次：${alt.absolutePath}")
             var ok = false
             for (dir in CACHE_DIRS) {
-                val raw = exec(mode, command(dir, alt.absolutePath))
+                val raw = exec(ctx, mode, command(dir, alt.absolutePath))
                 if (raw.contains("PULL_OK")) ok = true
             }
             if (ok) {
                 realTmp = alt.absolutePath
-                realNames = exec(mode, "ls -1 '${alt.absolutePath}' 2>/dev/null")
+                realNames = exec(ctx, mode, "ls -1 '${alt.absolutePath}' 2>/dev/null")
                     .lines().map { it.trim() }.filter { it.endsWith(".bin") }
             }
         }
 
         if (realNames.isEmpty()) {
-            runCatching { exec(mode, "rm -rf '$tmpPath'") }
+            runCatching { exec(ctx, mode, "rm -rf '$tmpPath'") }
             return Result(error = "缓存目录里没有表盘文件：先在小米运动健康里下载一个表盘")
         }
 
@@ -155,7 +155,7 @@ object Puller {
             }
         }
         // 中转目录用完就清，别在 /data/local/tmp 留垃圾
-        runCatching { exec(mode, "rm -rf '$realTmp'") }
+        runCatching { exec(ctx, mode, "rm -rf '$realTmp'") }
 
         // 清掉旧版本留下的哈希名副本：只有当同名的正常副本已经存在时才删，避免误删用户自己的文件
         outDir.listFiles()?.forEach { old ->
@@ -183,9 +183,9 @@ object Puller {
      * 自检用：某个候选目录里有多少个文件。
      * 目录不存在返回 null —— 真机上一眼能看出到底是「没下载表盘」还是「通道没通」。
      */
-    fun countFiles(mode: String, dir: String): Int? {
+    fun countFiles(ctx: Context?, mode: String, dir: String): Int? {
         if (mode == Mode.NORMAL) return null
-        val out = exec(mode, "if [ -d '$dir' ]; then find '$dir' -type f 2>/dev/null | wc -l; else echo NO_DIR; fi")
+        val out = exec(ctx, mode, "if [ -d '$dir' ]; then find '$dir' -type f 2>/dev/null | wc -l; else echo NO_DIR; fi")
         val last = out.trim().lines().lastOrNull()?.trim().orEmpty()
         if (last.isEmpty() || last.contains("NO_DIR")) return null
         return last.toIntOrNull()
@@ -200,10 +200,10 @@ object Puller {
     }
 
     /** 目录监听用来判断「有没有新文件」的指纹：文件数 + 目录占用量。 */
-    fun signature(mode: String): String? {
+    fun signature(ctx: Context?, mode: String): String? {
         val parts = CACHE_DIRS.map { dir ->
-            val count = exec(mode, "find '$dir' -type f 2>/dev/null | wc -l").trim()
-            val kb = exec(mode, "du -sk '$dir' 2>/dev/null | cut -f1").trim()
+            val count = exec(ctx, mode, "find '$dir' -type f 2>/dev/null | wc -l").trim()
+            val kb = exec(ctx, mode, "du -sk '$dir' 2>/dev/null | cut -f1").trim()
             "$dir=${count.ifEmpty { "-" }}/${kb.ifEmpty { "-" }}"
         }
         return parts.joinToString("|").ifBlank { null }

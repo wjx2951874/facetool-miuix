@@ -3,6 +3,7 @@ package com.handemu.facetool.core
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import java.io.File
 import rikka.shizuku.Shizuku
 
 /**
@@ -48,29 +49,62 @@ object ShizukuShell {
         runCatching { Shizuku.requestPermission(REQ) }
     }
 
-    fun exec(cmd: String, timeoutMs: Long = 20_000): String {
+    /**
+     * 跑一条命令。不再依赖 stdout 管道：让 shell 把结果重定向到文件，应用直接读文件。
+     * 走私有外部缓存是为了应用自己一定读得到；写不进去再退 /data/local/tmp。
+     */
+    fun exec(ctx: Context?, cmd: String, timeoutMs: Long = 25_000): String {
         if (!alive()) return SHELL_ERR + "Shizuku 没在运行（服务没启动）"
         if (!granted()) return SHELL_ERR + "Shizuku 没给授权"
-        return try {
-            val m = Shizuku::class.java.getDeclaredMethod(
-                "newProcess",
-                Array<String>::class.java,
-                Array<String>::class.java,
-                String::class.java,
-            )
-            m.isAccessible = true
-            val process = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
-            val (out, err) = readBoth(process, timeoutMs)
-            when {
-                // 有输出就照用，stdout 为空时才看 stderr 里的原因
-                out.isNotBlank() -> out
-                err.isNotBlank() -> SHELL_ERR + "命令没有输出：" + err.trim().take(160)
-                else -> SHELL_ERR + "命令没有输出（超时或被拦，试试换 root 模式）"
+
+        val primary = ctx?.externalCacheDir?.let { File(it, "cmd.out") }
+        val fallback = File("/data/local/tmp/facetool_cmd.out")
+        val tried = StringBuilder()
+
+        for (target in listOfNotNull(primary, fallback)) {
+            runCatching { target.delete() }
+            val wrapped = "(" + cmd + ") > '" + target.absolutePath + "' 2>&1; " +
+                "chmod 666 '" + target.absolutePath + "' 2>/dev/null"
+            val raw = runQuiet(wrapped, timeoutMs)
+            if (raw.startsWith(SHELL_ERR)) {
+                tried.append(raw.removePrefix(SHELL_ERR).take(80)).append(" / ")
+                continue
             }
-        } catch (t: Throwable) {
-            // InvocationTargetException 里才是真正的原因（比如权限、服务断连）
-            val cause = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
-            SHELL_ERR + "反射调用失败：" + (cause.message ?: cause.javaClass.simpleName)
+
+            // 等结果文件落盘：远端进程退出和文件可见之间有间隔
+            val deadline = System.currentTimeMillis() + 3000
+            while (!target.exists() && System.currentTimeMillis() < deadline) {
+                Thread.sleep(80)
+            }
+            if (target.exists()) {
+                val text = runCatching { target.readText() }.getOrNull()
+                if (text != null) return text
+                tried.append("结果文件读不出（权限） / ")
+            } else {
+                tried.append("结果文件没生成（${target.parent}） / ")
+                // stdout 有内容也算数，个别机型重定向会被拦
+                if (raw.isNotBlank()) return raw
+            }
         }
+        return SHELL_ERR + "命令没有产出：" + tried.toString().trimEnd(' ', '/')
+    }
+
+    /** 只负责把命令发出去，输出要不要得到都行（真正结果走文件）。 */
+    private fun runQuiet(cmd: String, timeoutMs: Long): String = try {
+        val m = Shizuku::class.java.getDeclaredMethod(
+            "newProcess",
+            Array<String>::class.java,
+            Array<String>::class.java,
+            String::class.java,
+        )
+        m.isAccessible = true
+        val process = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
+        val (out, err) = readBoth(process, timeoutMs)
+        if (out.isNotBlank()) out
+        else if (err.isNotBlank()) SHELL_ERR + err.trim()
+        else ""
+    } catch (t: Throwable) {
+        val cause = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
+        SHELL_ERR + "反射调用失败：" + (cause.message ?: cause.javaClass.simpleName)
     }
 }
