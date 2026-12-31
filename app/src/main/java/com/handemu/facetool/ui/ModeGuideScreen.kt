@@ -79,17 +79,6 @@ fun ModeGuideScreen(state: AppState, allowBack: Boolean, onClose: () -> Unit) {
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (!allowBack) {
-                item(key = "modes_title") {
-                    Text(
-                        text = "选一种运行方式",
-                        fontSize = 20.sp,
-                        color = color.onSurface,
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                    )
-                }
-            }
-
             // 首次启动：上面这段就是引导，讲清楚这工具干什么、为什么非要权限
             if (!allowBack) {
                 item(key = "intro") {
@@ -135,6 +124,17 @@ fun ModeGuideScreen(state: AppState, allowBack: Boolean, onClose: () -> Unit) {
                             )
                         }
                     }
+                }
+            }
+
+            if (!allowBack) {
+                item(key = "modes_title") {
+                    Text(
+                        text = "选一种运行方式",
+                        fontSize = 20.sp,
+                        color = color.onSurface,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                    )
                 }
             }
 

@@ -1,6 +1,10 @@
 package com.handemu.facetool.ui
 
+import android.content.res.Configuration
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +19,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,6 +38,7 @@ import com.handemu.facetool.core.Prefs
 import com.handemu.facetool.core.Storage
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -82,14 +92,8 @@ fun HomeScreen(
         ) {
             Spacer(Modifier.height(8.dp))
 
-            // ① 当前模式与权限：一条原生设置项，不自绘
-            Card(modifier = Modifier.fillMaxWidth()) {
-                ArrowPreference(
-                    title = Mode.label(state.mode),
-                    summary = permissionSummary(state),
-                    onClick = { state.openGuide() },
-                )
-            }
+            // ① 通道状态：照 Hyper录屏岛 首页那张卡，右上角压一个大对号 / 感叹号
+            StatusCard(state = state, onClick = { state.openGuide() })
 
             Spacer(Modifier.height(12.dp))
 
@@ -278,3 +282,79 @@ private fun permissionSummary(state: AppState): String {
 
 /** 供设置页复用：把当前分享目标转成文案 */
 fun targetSummary(pkg: String): String = Prefs.targetLabel(pkg)
+
+
+/** 首页状态卡：就绪是绿卡 + 大对号，缺权限是红卡 + 感叹号，点它进运行方式。 */
+@Composable
+private fun StatusCard(state: AppState, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val color = MiuixTheme.colorScheme
+    val dark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    val ready = (state.mode == Mode.ROOT && state.rootAvailable) ||
+        (state.mode == Mode.SHIZUKU && state.shizukuReady)
+    val bg = when {
+        ready -> if (dark) Color(0xFF1A3825) else Color(0xFFDFFAE4)
+        else -> if (dark) Color(0xFF3A1D1D) else Color(0xFFFDE3E3)
+    }
+    val tint = if (ready) Color(0xFF34C759) else Color(0xFFFF453A)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        colors = CardDefaults.defaultColors(color = bg),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp)) {
+            StatusGlyph(
+                glyph = if (ready) Glyph.Check else Glyph.Alert,
+                tint = tint,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 27.dp, y = 31.dp)
+                    .size(110.dp),
+            )
+            Column(modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 96.dp, bottom = 14.dp)) {
+                Text(
+                    text = if (ready) "通道就绪" else "还差一步",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (ready) color.onSurface else tint,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (ready) "点我换运行方式，也可以直接开始提取" else "点我进运行方式，挑一条能用的通道",
+                    fontSize = 15.sp,
+                    color = color.onSurface.copy(alpha = 0.72f),
+                )
+            }
+        }
+    }
+}
+
+private enum class Glyph { Check, Alert }
+
+/** 大对号 / 感叹号：圆环 + 两笔，跟录屏岛首页那个一模一样。 */
+@Composable
+private fun StatusGlyph(glyph: Glyph, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val strokeW = w * 0.085f
+        drawCircle(
+            color = tint.copy(alpha = 0.85f),
+            radius = (w - strokeW) / 2f,
+            style = Stroke(width = strokeW, cap = StrokeCap.Round),
+        )
+        when (glyph) {
+            Glyph.Check -> {
+                drawLine(tint, Offset(w * 0.29f, h * 0.52f), Offset(w * 0.44f, h * 0.67f), strokeW, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.44f, h * 0.67f), Offset(w * 0.72f, h * 0.34f), strokeW, StrokeCap.Round)
+            }
+
+            Glyph.Alert -> {
+                drawLine(tint, Offset(w * 0.5f, h * 0.28f), Offset(w * 0.5f, h * 0.58f), strokeW, StrokeCap.Round)
+                drawCircle(tint, radius = strokeW * 0.9f, center = Offset(w * 0.5f, h * 0.72f))
+            }
+        }
+    }
+}
