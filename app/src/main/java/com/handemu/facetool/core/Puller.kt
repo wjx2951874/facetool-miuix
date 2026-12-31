@@ -257,17 +257,21 @@ object Puller {
         for (dir in CACHE_DIRS) {
             val raw = ShizukuShell.servicePull(ctx, dir, dst) ?: continue
             when {
+                // 服务侧只按体积筛过，这里不再按扩展名过滤，名字原样收下
                 raw.startsWith("OK") -> raw.lines().drop(1)
                     .map { it.trim() }
-                    .filter { it.endsWith(".bin") }
+                    .filter { it.isNotEmpty() }
                     .forEach { names.add(it) }
                 raw.contains("NO_FILE") -> sawNoFile = true
                 else -> if (err == null) err = raw.removePrefix("ERR:").trim()
             }
         }
         if (names.isEmpty()) {
-            if (err != null) onProgress("用户服务复制失败：$err，改用命令通道再试")
-            if (sawNoFile) onProgress("用户服务扫过了，缓存目录里没有 100 KB 以上的表盘")
+            ShizukuShell.lastError = when {
+                err != null -> "服务复制失败：$err"
+                sawNoFile -> "服务扫完了，缓存目录里没有 100 KB 以上的表盘（可能还没在小米运动健康里下载过表盘）"
+                else -> "服务扫完了，一个文件都没选出来"
+            }
             return null
         }
         return dst to names.toList()

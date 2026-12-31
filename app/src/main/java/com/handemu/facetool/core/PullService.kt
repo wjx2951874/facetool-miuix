@@ -56,11 +56,13 @@ class PullService : IUserService.Stub() {
             if (!dst.exists() && !dst.mkdirs()) return "ERR:建不了中转目录：$dstDir"
             runCatching { Runtime.getRuntime().exec(arrayOf("chmod", "777", dstDir)).waitFor() }
 
-            val picked = src.listFiles()
-                ?.filter { it.isFile && it.name.endsWith(".bin", ignoreCase = true) && it.length() >= 102_400 }
-                ?.sortedByDescending { it.lastModified() }
-                ?: emptyList()
-            if (picked.isEmpty()) return "ERR:NO_FILE"
+            // 只按体积筛，不认扩展名：小米缓存的表盘文件名不一定带 .bin
+            val all = src.listFiles()?.filter { it.isFile } ?: emptyList()
+            val picked = all.filter { it.length() >= 102_400 }.sortedByDescending { it.lastModified() }
+            if (picked.isEmpty()) {
+                val maxLen = all.maxOfOrNull { it.length() } ?: 0
+                return "ERR:NO_FILE 目录里 ${all.size} 个文件，最大的 $maxLen 字节"
+            }
 
             val copied = StringBuilder()
             for (f in picked) {
