@@ -26,7 +26,8 @@ object RootShell {
 
     fun exec(cmd: String, timeoutMs: Long = 20_000): String = runCatching {
         val p = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
-        readAll(p, timeoutMs)
+        val (out, err) = readBoth(p, timeoutMs)
+        if (out.isNotBlank()) out else SHELL_ERR + "su 没有输出：" + err.trim().take(160)
     }.getOrElse { SHELL_ERR + "root 通道异常：" + (it.message ?: it.javaClass.simpleName) }
 }
 
@@ -34,8 +35,34 @@ object RootShell {
 object LocalShell {
     fun exec(cmd: String, timeoutMs: Long = 20_000): String = runCatching {
         val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
-        readAll(p, timeoutMs)
+        val (out, err) = readBoth(p, timeoutMs)
+        if (out.isNotBlank()) out else SHELL_ERR + "sh 没有输出：" + err.trim().take(160)
     }.getOrElse { SHELL_ERR + "shell 异常：" + (it.message ?: it.javaClass.simpleName) }
+}
+
+/** 同时读 stdout 和 stderr：只读一路，另一路写满缓冲区就会把进程堵死。 */
+internal fun readBoth(p: Process, timeoutMs: Long): Pair<String, String> {
+    val out = StringBuilder()
+    val err = StringBuilder()
+    fun pump(stream: java.io.InputStream, into: StringBuilder) {
+        Thread {
+            runCatching {
+                BufferedReader(InputStreamReader(stream)).use { br ->
+                    while (true) {
+                        val line = br.readLine() ?: break
+                        into.append(line).append('\n')
+                    }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+    }
+    pump(p.inputStream, out)
+    pump(p.errorStream, err)
+
+    val exited = runCatching { p.waitFor(timeoutMs, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+    if (!exited) runCatching { p.destroy() }
+    Thread.sleep(120)
+    return out.toString() to err.toString()
 }
 
 internal fun readAll(p: Process, timeoutMs: Long): String {

@@ -75,14 +75,15 @@ object Puller {
             onProgress("正在扫描：${dir.removePrefix("/storage/emulated/0")}")
             val raw = exec(mode, command(dir, tmpPath))
             if (raw.startsWith(SHELL_ERR)) {
-                fail = raw.removePrefix(SHELL_ERR).trim()
-                break
+                // 一个目录出岔子不代表别的目录也不行，记下来接着扫
+                if (fail == null) fail = raw.removePrefix(SHELL_ERR).trim()
+                continue
             }
             if (raw.contains("PULL_OK")) pullOk = true
             if (raw.contains("NO_DIR")) sawNoDir = true
         }
 
-        if (fail != null) {
+        if (!pullOk && fail != null) {
             runCatching { exec(mode, "rm -rf '$tmpPath'") }
             return Result(error = "通道没跑通：$fail")
         }

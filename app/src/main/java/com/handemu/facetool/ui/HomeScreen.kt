@@ -189,7 +189,7 @@ fun HomeScreen(
                         )
                     }
                     Text(
-                        text = "点表盘看详情：字段、体检、破解、删除都在里面；右边的按钮直接投递。",
+                        text = "点表盘看详情：字段、体检、破解、删除都在里面；右边的按钮直接投递。内容重复的副本已自动隐藏。",
                         fontSize = 11.sp,
                         color = color.onSurface.copy(alpha = 0.45f),
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),

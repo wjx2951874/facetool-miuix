@@ -144,6 +144,13 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
                         summary = "清掉标记后重新扫一遍缓存，跟原版 forceRepull 一样",
                         onClick = { state.repull() },
                     )
+                    if (state.report.dupes > 0) {
+                        ArrowPreference(
+                            title = "清理 ${state.report.dupes} 个重复副本",
+                            summary = "内容完全相同的留一份，其余从输出目录删掉",
+                            onClick = { state.cleanDuplicates() },
+                        )
+                    }
                     ArrowPreference(
                         title = "体检：${state.report.scanned} 个文件，${state.report.errors} 项错误 / ${state.report.warns} 项提醒 / ${state.report.dupes} 个重复",
                         summary = "关掉后随时可以在列表里看单个表盘的详情",

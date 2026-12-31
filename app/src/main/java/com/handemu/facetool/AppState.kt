@@ -207,21 +207,40 @@ class AppState(private val ctx: Context) {
     }
 
     fun refreshFaces() {
-        val list = Storage.listFaces()
-        faces = list
+        val all = Storage.listFaces()
         processedSigs = Processed.all(ctx)
         history = History.all(ctx)
         // 指纹要读文件头尾，放到后台算，别在主线程啃几百 KB
         scope.launch {
-            val r = withContext(Dispatchers.IO) { Validator.check(list) }
+            val r = withContext(Dispatchers.IO) { Validator.check(all) }
+            // 内容完全相同的副本不往列表里放，只留最新那一份
+            val visible = all.filter { !r.dupOf.containsKey(it.file.absolutePath) }
+            faces = visible
             report = r
+        }
+    }
+
+    /** 一键删掉所有重复副本（保留列表里那一份）。 */
+    fun cleanDuplicates() {
+        val paths = report.dupOf.keys.toList()
+        if (paths.isEmpty()) {
+            toast("没有重复副本")
+            return
+        }
+        scope.launch {
+            val n = withContext(Dispatchers.IO) {
+                paths.count { p -> runCatching { java.io.File(p).delete() }.getOrDefault(false) }
+            }
+            History.add(ctx, "清理重复", "删掉 $n 个副本")
+            status = "删掉 $n 个重复副本"
+            refreshFaces()
+            toast(status)
         }
     }
 
     /** 列表里的角标：解析失败 / 重复 / 已处理 */
     fun badgeOf(face: FaceFile): String? = when {
         !face.info.valid -> "解析失败"
-        report.dupOf.containsKey(face.file.absolutePath) -> "重复"
         processedSigs.contains(Processed.sig(face.file)) -> "已处理"
         else -> null
     }

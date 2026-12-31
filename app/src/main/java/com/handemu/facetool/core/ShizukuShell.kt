@@ -60,11 +60,12 @@ object ShizukuShell {
             )
             m.isAccessible = true
             val process = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
-            val out = readAll(process, timeoutMs)
-            if (out.isBlank() && process.exitValue() != 0) {
-                SHELL_ERR + "命令退出码 " + process.exitValue() + "（没有输出）"
-            } else {
-                out
+            val (out, err) = readBoth(process, timeoutMs)
+            when {
+                // 有输出就照用，stdout 为空时才看 stderr 里的原因
+                out.isNotBlank() -> out
+                err.isNotBlank() -> SHELL_ERR + "命令没有输出：" + err.trim().take(160)
+                else -> SHELL_ERR + "命令没有输出（超时或被拦，试试换 root 模式）"
             }
         } catch (t: Throwable) {
             // InvocationTargetException 里才是真正的原因（比如权限、服务断连）
