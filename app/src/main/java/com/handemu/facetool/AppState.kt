@@ -56,6 +56,8 @@ class AppState(private val ctx: Context) {
         private set
     var watchActive by mutableStateOf(false)
         private set
+    var diag by mutableStateOf("")
+        private set
 
     /** 首次进入要过一遍引导页；之后可从设置/首页随时回来重选。 */
     var guideOpen by mutableStateOf(!Prefs.onboarded(ctx))
@@ -128,6 +130,56 @@ class AppState(private val ctx: Context) {
     fun finishGuide() {
         Prefs.setOnboarded(ctx, true)
         guideOpen = false
+    }
+
+    /** 自检：把通道身份、存储权限、四个缓存目录、输出目录一次查清，结果留在 diag 里给设置页显示。 */
+    fun diagnose() {
+        if (busy) return
+        busy = true
+        diag = "正在自检…"
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                val sb = StringBuilder()
+                sb.appendLine("通道：${when (mode) {
+                    Mode.ROOT -> if (rootAvailable) "Root 可用" else "Root 不可用（没拿到 su）"
+                    Mode.SHIZUKU -> when {
+                        shizukuReady -> "Shizuku 已授权"
+                        shizukuAlive -> "Shizuku 在跑，但没给授权"
+                        else -> "Shizuku 没在跑"
+                    }
+                    else -> "普通模式（读不到缓存目录）"
+                }}")
+                sb.appendLine("所有文件访问：${if (hasAllFiles) "已授权" else "未授权（导入文件会失败）"}")
+                sb.appendLine()
+                sb.appendLine("缓存目录：")
+                var anyHit = false
+                Puller.CACHE_DIRS.forEach { dir ->
+                    val n = Puller.countFiles(mode, dir)
+                    val short = dir.removePrefix("/storage/emulated/0").removePrefix("/sdcard")
+                    if (n == null) {
+                        sb.appendLine("· $short → 不存在")
+                    } else {
+                        if (n > 0) anyHit = true
+                        sb.appendLine("· $short → $n 个文件")
+                    }
+                }
+                sb.appendLine()
+                val out = Storage.outDir()
+                val bins = out.listFiles()?.count { it.isFile } ?: 0
+                sb.appendLine("输出目录：${out.absolutePath}（$bins 个文件，可写=${out.canWrite()}）")
+                sb.appendLine()
+                sb.appendLine(
+                    when {
+                        mode == Mode.NORMAL -> "结论：普通模式只能手动导入。"
+                        anyHit -> "结论：找到表盘缓存，可以提取。"
+                        else -> "结论：目录里没东西。先在小米运动健康里下载一个表盘，再自检一次。"
+                    },
+                )
+                sb.toString().trim()
+            }
+            diag = text
+            busy = false
+        }
     }
 
     fun refreshFaces() {

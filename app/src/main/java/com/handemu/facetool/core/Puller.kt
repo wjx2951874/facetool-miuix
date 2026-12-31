@@ -75,6 +75,11 @@ object Puller {
         var moved = 0
         candidates.forEach { src ->
             val dst = File(outDir, src.name)
+            // 和原版一致：同名、同大小、同 mtime 就算没变，跳过不计数，
+            // 这样「没有新表盘」才是真的没有，而不是每次都假装提取了一遍。
+            if (dst.exists() && dst.length() == src.length() && dst.lastModified() == src.lastModified()) {
+                return@forEach
+            }
             runCatching {
                 if (dst.exists()) dst.delete()
                 if (src.renameTo(dst) || runCatching {
@@ -90,6 +95,18 @@ object Puller {
         val total = outDir.listFiles()?.count { it.isFile && it.name.endsWith(".bin") } ?: moved
         runCatching { tmp.deleteRecursively() }
         return Result(pulled = moved, found = total)
+    }
+
+    /**
+     * 自检用：某个候选目录里有多少个文件。
+     * 目录不存在返回 null —— 真机上一眼能看出到底是「没下载表盘」还是「通道没通」。
+     */
+    fun countFiles(mode: String, dir: String): Int? {
+        if (mode == Mode.NORMAL) return null
+        val out = exec(mode, "if [ -d '$dir' ]; then find '$dir' -type f 2>/dev/null | wc -l; else echo NO_DIR; fi")
+        val last = out.trim().lines().lastOrNull()?.trim().orEmpty()
+        if (last.isEmpty() || last.contains("NO_DIR")) return null
+        return last.toIntOrNull()
     }
 
     /** 目录监听用来判断「有没有新文件」的指纹：文件数 + 目录占用量。 */

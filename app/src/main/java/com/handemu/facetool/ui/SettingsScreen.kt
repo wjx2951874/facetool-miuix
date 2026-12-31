@@ -67,6 +67,25 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
 
             Spacer(Modifier.height(16.dp))
 
+            SectionTitle("自检")
+            Card(modifier = Modifier.fillMaxWidth()) {
+                ArrowPreference(
+                    title = "运行自检",
+                    summary = "查通道身份、四个缓存目录、输出目录是否正常",
+                    onClick = { state.diagnose() },
+                )
+                if (state.diag.isNotBlank()) {
+                    Text(
+                        text = state.diag,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = color.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
             SectionTitle("自动化")
             Card(modifier = Modifier.fillMaxWidth()) {
                 SwitchPreference(
