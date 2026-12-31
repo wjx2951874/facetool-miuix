@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.handemu.facetool.AppState
 import com.handemu.facetool.core.FaceFile
+import com.handemu.facetool.core.FaceFormat
 import com.handemu.facetool.core.Mode
 import com.handemu.facetool.core.Prefs
 import com.handemu.facetool.core.Storage
@@ -61,10 +62,8 @@ fun HomeScreen(
         topBar = {
             TopAppBar(
                 title = "表盘工具",
-                largeTitle = "表盘工具",
                 color = color.surface,
                 titleColor = color.onSurface,
-                largeTitleColor = color.onSurface,
                 scrollBehavior = scroll,
                 actions = {
                     IconButton(onClick = onOpenSettings) {
@@ -83,34 +82,13 @@ fun HomeScreen(
         ) {
             Spacer(Modifier.height(8.dp))
 
-            // ① 当前模式与权限
+            // ① 当前模式与权限：一条原生设置项，不自绘
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = Mode.label(state.mode),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = color.onSurface,
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = permissionSummary(state),
-                                fontSize = 12.sp,
-                                color = color.onSurface.copy(alpha = 0.55f),
-                            )
-                        }
-                    }
-                    ArrowPreference(
-                        title = "运行模式",
-                        summary = "点这里切换 Shizuku / Root / 普通",
-                        onClick = { state.openGuide() },
-                    )
-                }
+                ArrowPreference(
+                    title = Mode.label(state.mode),
+                    summary = permissionSummary(state),
+                    onClick = { state.openGuide() },
+                )
             }
 
             Spacer(Modifier.height(12.dp))
@@ -268,7 +246,13 @@ private fun FaceRow(face: FaceFile, onShare: () -> Unit) {
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "${Storage.formatSize(face.size)} · ${Storage.formatTime(face.time)}",
+                text = buildString {
+                    append(Storage.formatSize(face.size))
+                    append(" · ")
+                    append(Storage.formatTime(face.time))
+                    append(" · ")
+                    append(if (face.info.valid) FaceFormat.typeLabel(face.info.type) else "可能不是表盘")
+                },
                 fontSize = 11.sp,
                 color = color.onSurface.copy(alpha = 0.5f),
             )

@@ -117,9 +117,10 @@ class AppState(private val ctx: Context) {
                 kotlinx.coroutines.delay(500)
                 val granted = withContext(Dispatchers.IO) { ShizukuShell.alive() && ShizukuShell.granted() }
                 if (granted) {
+                    // 授权只是「能用」，选不选由用户自己点，不替他决定。
                     shizukuAlive = true
                     shizukuReady = true
-                    applyMode(Mode.SHIZUKU)
+                    toast("已授权，点一下把它选上")
                     return@launch
                 }
             }

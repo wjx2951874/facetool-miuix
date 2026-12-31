@@ -5,8 +5,12 @@ import java.io.File
 
 data class FaceFile(
     val file: File,
+    /** 头部解析结果：拿到表盘自己的名字、ID 和类型。 */
+    val info: FaceFormat.Info = FaceFormat.parse(file),
 ) {
-    val name: String get() = file.name
+    /** 列表标题：能解析就用表盘名，解析不出来才退回那串哈希文件名。 */
+    val name: String get() = info.name ?: file.name
+    val fileName: String get() = file.name
     val size: Long get() = file.length()
     val time: Long get() = file.lastModified()
 }
