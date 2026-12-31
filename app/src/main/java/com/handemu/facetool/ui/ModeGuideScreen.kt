@@ -1,6 +1,7 @@
 package com.handemu.facetool.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -12,16 +13,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.handemu.facetool.AppState
 import com.handemu.facetool.core.Mode
 import com.handemu.facetool.core.ShizukuShell
 import top.yukonga.miuix.kmp.basic.Button
+import androidx.compose.foundation.layout.size
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
@@ -29,6 +34,8 @@ import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.preference.CheckboxLocation
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Scan
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -72,6 +79,65 @@ fun ModeGuideScreen(state: AppState, allowBack: Boolean, onClose: () -> Unit) {
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (!allowBack) {
+                item(key = "modes_title") {
+                    Text(
+                        text = "选一种运行方式",
+                        fontSize = 20.sp,
+                        color = color.onSurface,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                    )
+                }
+            }
+
+            // 首次启动：上面这段就是引导，讲清楚这工具干什么、为什么非要权限
+            if (!allowBack) {
+                item(key = "intro") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            imageVector = MiuixIcons.Scan,
+                            contentDescription = null,
+                            tint = color.primary,
+                            modifier = Modifier.size(64.dp),
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = "Demu表盘Plus",
+                            style = MiuixTheme.textStyles.title1,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "把小米运动健康里已经下载好的表盘提取出来，整理好再投给表盘工具安装。",
+                            fontSize = 14.sp,
+                            color = color.onSurface.copy(alpha = 0.6f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                    }
+                }
+                item(key = "intro_card") {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                            Text(
+                                text = "为什么非要权限",
+                                fontSize = 15.sp,
+                                color = color.onSurface,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "表盘躺在别的应用的私有缓存里，系统不给普通应用读。下面挑一种能用得上的方式，选完就能开始提取。",
+                                fontSize = 13.sp,
+                                color = color.onSurface.copy(alpha = 0.6f),
+                            )
+                        }
+                    }
+                }
+            }
+
             item(key = "modes") {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     CheckboxPreference(
