@@ -2,6 +2,7 @@ package com.handemu.facetool.ui
 
 import android.content.res.Configuration
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,11 +17,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -169,7 +172,8 @@ fun HomeScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // ④ 已提取列表
+            // ④ 已提取列表：分「本轮 / 历史」两栏
+            val shown = if (state.showRecent) state.recentFaces else state.historyFaces
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column {
                     Row(
@@ -177,36 +181,49 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "已提取 ${state.faces.size} 个",
+                            text = "表盘 ${state.faces.size} 个",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium,
                             color = color.onSurface,
                             modifier = Modifier.weight(1f),
                         )
+                        ListTab("本轮 ${state.recentFaces.size}", state.showRecent) { state.showRecent = true }
+                        Spacer(Modifier.width(6.dp))
+                        ListTab("历史 ${state.historyFaces.size}", !state.showRecent) { state.showRecent = false }
+                        Spacer(Modifier.width(4.dp))
                         TextButton(
                             text = "刷新",
                             onClick = { state.refreshFaces() },
                         )
                     }
                     Text(
-                        text = "点表盘看详情：字段、体检、破解、删除都在里面；右边的按钮直接投递。内容重复的副本已自动隐藏。",
+                        text = if (state.showRecent) {
+                            "这里只放最近一轮提取的结果。以前的都归到右侧「历史」，点表盘看详情与投递。"
+                        } else {
+                            "历史：更早提取过、或手动导入的表盘。内容重复的副本已自动隐藏。"
+                        },
                         fontSize = 11.sp,
                         color = color.onSurface.copy(alpha = 0.45f),
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                     )
-                    if (state.faces.isEmpty()) {
+                    if (shown.isEmpty()) {
                         Text(
-                            text = "还没有表盘。先在小米运动健康里下载或打开一个表盘，再回来点提取。",
+                            text = if (state.showRecent) {
+                                "这一轮还没提取到表盘。先在小米运动健康里下载或打开一个表盘，再回来点提取。"
+                            } else {
+                                "还没有历史表盘。以前提取过的会出现在这里。"
+                            },
                             fontSize = 12.sp,
                             color = color.onSurface.copy(alpha = 0.5f),
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     } else {
-                        state.faces.forEach { face ->
+                        shown.forEach { face ->
                             FaceRow(
                                 face = face,
                                 targets = state.installedTargets,
                                 badge = state.badgeOf(face),
+                                old = face.fileName !in state.recentNames,
                                 onOpen = { onOpenDetail(face) },
                                 onShareTo = { pkg -> state.share(face, pkg) },
                             )
@@ -239,11 +256,29 @@ fun HomeScreen(
     }
 }
 
+/** 列表栏切换的小胶囊：选中用主题色实底，未选中只留文字。 */
+@Composable
+private fun ListTab(text: String, selected: Boolean, onClick: () -> Unit) {
+    val color = MiuixTheme.colorScheme
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+        color = if (selected) color.onPrimary else color.onSurface.copy(alpha = 0.55f),
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) color.primary else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
+}
+
 @Composable
 private fun FaceRow(
     face: FaceFile,
     targets: List<String>,
     badge: String?,
+    old: Boolean = false,
     onOpen: () -> Unit,
     onShareTo: (String) -> Unit,
 ) {
@@ -273,6 +308,10 @@ private fun FaceRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                if (old) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(text = "历史", fontSize = 10.sp, color = color.onSurface.copy(alpha = 0.45f))
+                }
                 if (badge != null) {
                     Spacer(Modifier.width(6.dp))
                     Text(

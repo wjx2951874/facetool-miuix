@@ -189,6 +189,7 @@ object Puller {
         onProgress: (String) -> Unit,
     ): Result {
         var moved = 0
+        val produced = LinkedHashSet<String>()
         realNames.forEach { name ->
             val src = File(realTmp, name)
             if (!src.isFile || src.length() < MIN_SIZE) return@forEach
@@ -212,6 +213,7 @@ object Puller {
                     }.getOrDefault(false)
                 ) {
                     moved++
+                    produced.add(dst.name)
                 }
             }
         }
@@ -238,6 +240,7 @@ object Puller {
             }
         }
 
+        if (produced.isNotEmpty()) Prefs.setRecent(ctx, produced)
         val total = outDir.listFiles()?.count { it.isFile && it.name.endsWith(".bin") } ?: moved
         if (moved == 0) {
             return Result(

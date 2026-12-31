@@ -30,6 +30,13 @@ object Prefs {
     fun onboarded(ctx: Context): Boolean = sp(ctx).getBoolean("onboarded", false)
     fun setOnboarded(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("onboarded", v).apply()
 
+    /** 最近一轮提取产出的文件名：列表靠它把「本轮」和「历史」分开。 */
+    fun recent(ctx: Context): Set<String> =
+        sp(ctx).getStringSet("recent", emptySet()) ?: emptySet()
+
+    fun setRecent(ctx: Context, names: Collection<String>) =
+        sp(ctx).edit().putStringSet("recent", names.toSet()).apply()
+
     fun autoWatch(ctx: Context): Boolean = sp(ctx).getBoolean("auto_watch", false)
     fun setAutoWatch(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("auto_watch", v).apply()
 

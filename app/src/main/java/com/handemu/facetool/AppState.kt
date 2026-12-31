@@ -52,8 +52,15 @@ class AppState(private val ctx: Context) {
     var status by mutableStateOf("还没有提取过")
         private set
     var faces by mutableStateOf(Storage.listFaces())
-        private set
+
+    /** 最近一轮提取产出的文件名；列表用它把「本轮」和「历史」分两栏。 */
+    var recentNames by mutableStateOf<Set<String>>(emptySet())
+
+    /** 列表当前看哪一栏：true = 本轮，false = 历史。 */
+    var showRecent: Boolean by mutableStateOf(true)
+
     var hasAllFiles by mutableStateOf(Environment.isExternalStorageManager())
+        private set
         private set
     var shizukuReady by mutableStateOf(ShizukuShell.alive() && ShizukuShell.granted())
         private set
@@ -215,6 +222,7 @@ class AppState(private val ctx: Context) {
     }
 
     fun refreshFaces() {
+        recentNames = Prefs.recent(ctx)
         val all = Storage.listFaces()
         processedSigs = Processed.all(ctx)
         history = History.all(ctx)
@@ -227,6 +235,14 @@ class AppState(private val ctx: Context) {
             report = r
         }
     }
+
+    /** 本轮提取出来的那一批（按最近一轮的记录匹配）。 */
+    val recentFaces: List<FaceFile>
+        get() = faces.filter { it.fileName in recentNames }
+
+    /** 更早提取、或者手动导进来的，统一算历史。 */
+    val historyFaces: List<FaceFile>
+        get() = faces.filter { it.fileName !in recentNames }
 
     /** 一键删掉所有重复副本（保留列表里那一份）。 */
     fun cleanDuplicates() {
