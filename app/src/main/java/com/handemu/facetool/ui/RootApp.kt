@@ -1,0 +1,64 @@
+package com.handemu.facetool.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.handemu.facetool.AppState
+import com.handemu.facetool.core.ResumeBus
+
+/** 应用根：两个页面（首页 / 设置）+ 系统授权回调。 */
+@Composable
+fun RootApp() {
+    val ctx = LocalContext.current
+    val state = remember { AppState(ctx.applicationContext) }
+    var page by remember { mutableStateOf(0) }
+
+    val allFilesLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { state.refreshPermissions() }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris -> state.importFiles(uris) }
+
+    // 从系统授权页返回时刷新一次，避免用户授权完还得手动点刷新
+    DisposableEffect(Unit) {
+        ResumeBus.onResume = { state.refreshPermissions() }
+        onDispose { ResumeBus.onResume = null }
+    }
+
+    val openAllFiles: () -> Unit = {
+        val direct = Intent(
+            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+            Uri.parse("package:${ctx.packageName}"),
+        )
+        val launched = runCatching { allFilesLauncher.launch(direct) }.isSuccess
+        if (!launched) {
+            runCatching { allFilesLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+        }
+    }
+
+    when (page) {
+        0 -> HomeScreen(
+            state = state,
+            onOpenSettings = { page = 1 },
+            onRequestAllFiles = openAllFiles,
+            onImport = { importLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
+        )
+
+        else -> {
+            BackHandler(enabled = true) { page = 0 }
+            SettingsScreen(state = state, onBack = { page = 0 })
+        }
+    }
+}

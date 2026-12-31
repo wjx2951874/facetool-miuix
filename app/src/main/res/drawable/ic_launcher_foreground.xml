@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 表盘图标：外圈表壳 + 指针，纯矢量，无外部图片依赖 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,30 m-21,0 a21,21 0 1,0 42,0 a21,21 0 1,0 -42,0" />
+    <path
+        android:fillColor="#FF4C6B3C"
+        android:pathData="M54,30 m-17,0 a17,17 0 1,0 34,0 a17,17 0 1,0 -34,0" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M53,17 h2 v13 h-2 z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,29 l10,7 -1.2,1.8 -10,-7 z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M38,54 h32 v5 h-32 z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M42,59 h8 v11 h-8 z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M58,59 h8 v11 h-8 z" />
+</vector>

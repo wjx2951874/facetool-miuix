@@ -1,0 +1,296 @@
+package com.handemu.facetool.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.handemu.facetool.AppState
+import com.handemu.facetool.core.FaceFile
+import com.handemu.facetool.core.Mode
+import com.handemu.facetool.core.Prefs
+import com.handemu.facetool.core.Storage
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.extended.File
+import top.yukonga.miuix.kmp.icon.extended.Import
+import top.yukonga.miuix.kmp.icon.extended.Settings
+import top.yukonga.miuix.kmp.icon.extended.Share
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** 首页：模式状态 → 一键提取 → 权限提示 → 已提取列表。除 Miuix 组件外不引入任何自绘控件。 */
+@Composable
+fun HomeScreen(
+    state: AppState,
+    onOpenSettings: () -> Unit,
+    onRequestAllFiles: () -> Unit,
+    onImport: () -> Unit,
+) {
+    val scroll = MiuixScrollBehavior()
+    val color = MiuixTheme.colorScheme
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
+        containerColor = color.surface,
+        topBar = {
+            TopAppBar(
+                title = "表盘工具",
+                largeTitle = "表盘工具",
+                color = color.surface,
+                titleColor = color.onSurface,
+                largeTitleColor = color.onSurface,
+                scrollBehavior = scroll,
+                actions = {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(imageVector = MiuixIcons.Settings, contentDescription = "设置")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+        ) {
+            Spacer(Modifier.height(8.dp))
+
+            // ① 当前模式与权限
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = Mode.label(state.mode),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = color.onSurface,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = permissionSummary(state),
+                                fontSize = 12.sp,
+                                color = color.onSurface.copy(alpha = 0.55f),
+                            )
+                        }
+                    }
+                    ArrowPreference(
+                        title = "运行模式",
+                        summary = "点这里切换 Shizuku / Root / 普通",
+                        onClick = onOpenSettings,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // ② 一键提取
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "一键提取",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = color.onSurface,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "把小米运动健康缓存里的表盘取到 ${Storage.OUT_DIR_NAME}/",
+                        fontSize = 12.sp,
+                        color = color.onSurface.copy(alpha = 0.55f),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { state.scan() },
+                        enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (state.busy) "提取中…" else "开始提取")
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = state.status,
+                        fontSize = 12.sp,
+                        color = color.onSurface.copy(alpha = 0.6f),
+                    )
+                }
+            }
+
+            // ③ 缺权限时的引导（只在真的缺时才出现）
+            if (!state.hasAllFiles || (state.mode == Mode.SHIZUKU && !state.shizukuReady)) {
+                Spacer(Modifier.height(12.dp))
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "还差一步授权",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = color.onSurface,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (!state.hasAllFiles) {
+                                "先给「所有文件访问权限」，才能读写表盘目录"
+                            } else {
+                                "Shizuku 已安装但还没给本应用授权"
+                            },
+                            fontSize = 12.sp,
+                            color = color.onSurface.copy(alpha = 0.55f),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = {
+                                if (!state.hasAllFiles) onRequestAllFiles() else state.requestShizuku()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (!state.hasAllFiles) "去授权全盘访问" else "授权 Shizuku")
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // ④ 已提取列表
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "已提取 ${state.faces.size} 个",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = color.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            text = "刷新",
+                            onClick = { state.refreshFaces() },
+                        )
+                    }
+                    if (state.faces.isEmpty()) {
+                        Text(
+                            text = "还没有表盘。先在小米运动健康里下载或打开一个表盘，再回来点提取。",
+                            fontSize = 12.sp,
+                            color = color.onSurface.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    } else {
+                        state.faces.forEach { face ->
+                            FaceRow(face = face, onShare = { state.share(face) })
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // ⑤ 手动兜底
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    ArrowPreference(
+                        title = "手动导入 .bin",
+                        summary = "普通模式下用它，从文件管理器里选",
+                        onClick = onImport,
+                    )
+                    ArrowPreference(
+                        title = "清空输出目录",
+                        summary = state.outPath,
+                        onClick = { state.clearAll() },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun FaceRow(face: FaceFile, onShare: () -> Unit) {
+    val color = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = MiuixIcons.File,
+            contentDescription = null,
+            tint = color.onSurface.copy(alpha = 0.5f),
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = face.name,
+                fontSize = 14.sp,
+                color = color.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "${Storage.formatSize(face.size)} · ${Storage.formatTime(face.time)}",
+                fontSize = 11.sp,
+                color = color.onSurface.copy(alpha = 0.5f),
+            )
+        }
+        IconButton(onClick = onShare) {
+            Icon(
+                imageVector = MiuixIcons.Share,
+                contentDescription = "发送到安装工具",
+                tint = color.onSurface.copy(alpha = 0.7f),
+            )
+        }
+    }
+}
+
+private fun permissionSummary(state: AppState): String {
+    val allFiles = if (state.hasAllFiles) "全盘权限已给" else "全盘权限未给"
+    return when (state.mode) {
+        Mode.SHIZUKU -> if (state.shizukuReady) "Shizuku 已授权 · $allFiles" else "Shizuku 未授权 · $allFiles"
+        Mode.ROOT -> if (state.rootAvailable) "root 可用 · $allFiles" else "未检测到 root · $allFiles"
+        else -> "只能手动导入 · $allFiles"
+    }
+}
+
+/** 供设置页复用：把当前分享目标转成文案 */
+fun targetSummary(pkg: String): String = Prefs.targetLabel(pkg)

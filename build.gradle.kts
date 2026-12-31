@@ -1,0 +1,10 @@
+plugins {
+    // ===== 工具链与 DemuSteps / HyperFlow 对齐（见 HANDOFF §8.9）=====
+    // AGP 必须 >= 9.1.0：Miuix 0.9.4 传递依赖 androidx.compose.*:1.12.0，
+    // 该版本 POM 声明 requires AGP 9.1.0+，AGP 8.x 会在配置期直接失败。
+    // AGP 9.x 内置 D8/R8 8.10+，才会把 Java 21 的 SwitchBootstraps.typeSwitch 脱糖；
+    // 用 8.5.2 的旧 D8 → Miuix 的 invokedynamic 原样进 dex → 真机触摸即 BootstrapMethodError。
+    id("com.android.application") version "9.4.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.20" apply false
+}
