@@ -22,6 +22,10 @@ class PullService : IUserService.Stub() {
     }
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+        // 自定义分支必须先消费掉接口标识，否则第一个 readString() 读到的是 DESCRIPTOR
+        if (code == CODE_ID || code == CODE_PULL || code == CODE_SCAN) {
+            data.enforceInterface(DESCRIPTOR)
+        }
         when (code) {
             CODE_ID -> {
                 reply?.writeString(describeSelf())
