@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -30,8 +34,10 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.CheckboxLocation
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -48,7 +54,8 @@ fun ModeGuideScreen(state: AppState, allowBack: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val color = MiuixTheme.colorScheme
     val scroll = MiuixScrollBehavior(rememberTopAppBarState())
-    val shizukuInstalled = remember { ShizukuShell.installed(ctx) }
+    val shizukuInstalled = ShizukuShell.installed(ctx)
+    var askInstall by remember { mutableStateOf(false) }
 
     // 进来就复核一遍：勾得起来的状态必须和真实情况一致
     LaunchedEffect(Unit) {
@@ -161,7 +168,7 @@ fun ModeGuideScreen(state: AppState, allowBack: Boolean, onClose: () -> Unit) {
                         },
                     )
                     CheckboxPreference(
-                        title = "Shizuku",
+                        title = "Shizuku（推荐）",
                         summary = when {
                             state.shizukuReady -> "已授权"
                             state.shizukuAlive -> "服务在跑，还没给授权"
@@ -173,10 +180,13 @@ fun ModeGuideScreen(state: AppState, allowBack: Boolean, onClose: () -> Unit) {
                         onCheckedChange = { want ->
                             if (want) {
                                 when {
-                                    !shizukuInstalled -> ShizukuShell.openInstallPage(ctx)
-                                    !state.shizukuAlive -> ShizukuShell.openManager(ctx)
-                                    !state.shizukuReady -> state.requestShizukuAuth()
-                                    else -> if (state.selectMode(Mode.SHIZUKU)) state.finishGuide()
+                                    // 顺序按「已经能用的先走」：已授权 -> 直接选中；
+                                    // 在跑没授权 -> 当场要授权；装了没启动 -> 打开它；
+                                    // 确实没装 -> 先弹窗确认，才跳下载页。
+                                    state.shizukuReady -> if (state.selectMode(Mode.SHIZUKU)) state.finishGuide()
+                                    state.shizukuAlive -> state.requestShizukuAuth()
+                                    shizukuInstalled -> ShizukuShell.openManager(ctx)
+                                    else -> askInstall = true
                                 }
                             }
                         },
@@ -223,6 +233,36 @@ fun ModeGuideScreen(state: AppState, allowBack: Boolean, onClose: () -> Unit) {
                                 Text(fixText)
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // 没装 Shizuku 才问一句，别一言不合就跳网页
+        if (askInstall) {
+            OverlayDialog(
+                show = true,
+                title = "要装 Shizuku 吗？",
+                summary = "它是免 root 的通道：装好用无线调试启动一次，回来点一下就能授权。确认后跳到官网下载页。",
+                onDismissRequest = { askInstall = false },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TextButton(
+                        text = "先不用",
+                        onClick = { askInstall = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        onClick = {
+                            askInstall = false
+                            ShizukuShell.openInstallPage(ctx)
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("去下载")
                     }
                 }
             }

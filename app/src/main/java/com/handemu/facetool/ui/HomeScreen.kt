@@ -2,6 +2,7 @@ package com.handemu.facetool.ui
 
 import android.content.res.Configuration
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
@@ -184,6 +185,12 @@ fun HomeScreen(
                             onClick = { state.refreshFaces() },
                         )
                     }
+                    Text(
+                        text = "点表盘可以破解：只改头部 ID 和名称，图片资源不动；右边的按钮负责投递。",
+                        fontSize = 11.sp,
+                        color = color.onSurface.copy(alpha = 0.45f),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    )
                     if (state.faces.isEmpty()) {
                         Text(
                             text = "还没有表盘。先在小米运动健康里下载或打开一个表盘，再回来点提取。",
@@ -193,7 +200,11 @@ fun HomeScreen(
                         )
                     } else {
                         state.faces.forEach { face ->
-                            FaceRow(face = face, onShare = { state.share(face) })
+                            FaceRow(
+                                face = face,
+                                onCrack = { state.crack(face) },
+                                onShare = { state.share(face) },
+                            )
                         }
                         Spacer(Modifier.height(4.dp))
                     }
@@ -224,12 +235,13 @@ fun HomeScreen(
 }
 
 @Composable
-private fun FaceRow(face: FaceFile, onShare: () -> Unit) {
+private fun FaceRow(face: FaceFile, onCrack: () -> Unit, onShare: () -> Unit) {
     val color = MiuixTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
+            .clickable(onClick = onCrack)
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -293,11 +305,17 @@ private fun StatusCard(state: AppState, onClick: () -> Unit) {
         Configuration.UI_MODE_NIGHT_YES
     val ready = (state.mode == Mode.ROOT && state.rootAvailable) ||
         (state.mode == Mode.SHIZUKU && state.shizukuReady)
+    val normal = state.mode == Mode.NORMAL
     val bg = when {
         ready -> if (dark) Color(0xFF1A3825) else Color(0xFFDFFAE4)
+        normal -> if (dark) Color(0xFF3A2E12) else Color(0xFFFFF1CC)
         else -> if (dark) Color(0xFF3A1D1D) else Color(0xFFFDE3E3)
     }
-    val tint = if (ready) Color(0xFF34C759) else Color(0xFFFF453A)
+    val tint = when {
+        ready -> Color(0xFF34C759)
+        normal -> Color(0xFFFFB300)
+        else -> Color(0xFFFF453A)
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -315,14 +333,22 @@ private fun StatusCard(state: AppState, onClick: () -> Unit) {
             )
             Column(modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 96.dp, bottom = 14.dp)) {
                 Text(
-                    text = if (ready) "通道就绪" else "还差一步",
+                    text = when {
+                        ready -> "通道就绪"
+                        normal -> "现在是普通模式"
+                        else -> "还差一步"
+                    },
                     fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (ready) color.onSurface else tint,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = if (ready) "点我换运行方式，也可以直接开始提取" else "点我进运行方式，挑一条能用的通道",
+                    text = when {
+                        ready -> "点我换运行方式，也可以直接开始提取"
+                        normal -> "推荐用 Shizuku：装上点一下就授权，比 root 省事"
+                        else -> "点我进运行方式，挑一条能用的通道"
+                    },
                     fontSize = 15.sp,
                     color = color.onSurface.copy(alpha = 0.72f),
                 )

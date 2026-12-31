@@ -74,11 +74,11 @@ object Puller {
         val candidates = tmp.listFiles()?.filter { it.isFile && it.length() >= MIN_SIZE } ?: emptyList()
         var moved = 0
         candidates.forEach { src ->
-            // 用表盘自己的名字命名：表盘名_已破解<大小%100000>.bin
-            // 后缀取大小取模，同一个表盘每次算出来都一样，去重才靠得住。
+            // 提取出来先叫表盘名.bin；「已破解」是下一步真改头部之后才加的后缀，
+            // 不然还没改就被叫破解版，跟破解产物混在一起分不清。
             val info = FaceFormat.parse(src)
             val base = safeName(info.name ?: src.nameWithoutExtension)
-            val dst = File(outDir, "${base}_已破解${src.length() % 100000}.bin")
+            val dst = File(outDir, "$base.bin")
             // 同名同大小同 mtime 就是没变，跳过不计数
             if (dst.exists() && dst.length() == src.length() && dst.lastModified() == src.lastModified()) {
                 return@forEach
@@ -100,7 +100,7 @@ object Puller {
             if (!old.name.matches(Regex("[0-9a-f]{16,}\\.bin"))) return@forEach
             val info = FaceFormat.parse(old)
             if (!info.valid || info.name == null) return@forEach
-            val target = File(outDir, "${safeName(info.name)}_已破解${old.length() % 100000}.bin")
+            val target = File(outDir, "${safeName(info.name)}.bin")
             if (target.exists() && target.length() == old.length() && target != old) {
                 runCatching { old.delete() }
             }

@@ -15,6 +15,9 @@ import java.io.File
  */
 object FaceFormat {
     const val MAGIC = 0x1234A55A
+
+    /** 头部至少要读到名字末尾（104 + 64）才算完整。 */
+    const val MIN_BYTES = 168
     private const val OFF_TYPE = 28
     private const val OFF_ID = 40
     private const val ID_LEN = 12

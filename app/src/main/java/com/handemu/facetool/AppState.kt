@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.handemu.facetool.core.FaceCrack
 import com.handemu.facetool.core.FaceFile
 import com.handemu.facetool.core.Mode
 import com.handemu.facetool.core.Prefs
@@ -273,6 +274,20 @@ class AppState(private val ctx: Context) {
                 n
             }
             status = if (added > 0) "导入 $added 个文件" else "导入失败"
+            refreshFaces()
+            toast(status)
+        }
+    }
+
+    /** 破解：只改头部 ID 和名称，产出「表盘名_已破解N.bin」，图片资源不动。 */
+    fun crack(face: FaceFile) {
+        if (busy) return
+        busy = true
+        status = "正在破解 ${face.name}…"
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { FaceCrack.crack(face.file, Storage.ensureOutDir()) }
+            busy = false
+            status = r.error ?: "已破解：${r.file?.name ?: ""}"
             refreshFaces()
             toast(status)
         }

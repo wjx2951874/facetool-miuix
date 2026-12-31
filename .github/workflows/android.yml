@@ -32,12 +32,35 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      # 签名库从 secret 落地，仓库里不放任何密钥材料
+      - name: Restore keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "缺少 KEYSTORE_B64 密钥，无法出正式包" >&2
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          ls -l "$RUNNER_TEMP/release.jks"
+
+      - name: Build signed release APK
+        env:
+          FACERELAY_KEYSTORE: ${{ runner.temp }}/release.jks
+          FACERELAY_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          FACERELAY_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          FACERELAY_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Verify signature
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -v | tail -1)
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: facetool-miuix-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: facetool-miuix-release
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
