@@ -74,9 +74,12 @@ object Puller {
         val candidates = tmp.listFiles()?.filter { it.isFile && it.length() >= MIN_SIZE } ?: emptyList()
         var moved = 0
         candidates.forEach { src ->
-            val dst = File(outDir, src.name)
-            // 和原版一致：同名、同大小、同 mtime 就算没变，跳过不计数，
-            // 这样「没有新表盘」才是真的没有，而不是每次都假装提取了一遍。
+            // 用表盘自己的名字命名：表盘名_已破解<大小%100000>.bin
+            // 后缀取大小取模，同一个表盘每次算出来都一样，去重才靠得住。
+            val info = FaceFormat.parse(src)
+            val base = safeName(info.name ?: src.nameWithoutExtension)
+            val dst = File(outDir, "${base}_已破解${src.length() % 100000}.bin")
+            // 同名同大小同 mtime 就是没变，跳过不计数
             if (dst.exists() && dst.length() == src.length() && dst.lastModified() == src.lastModified()) {
                 return@forEach
             }
@@ -92,6 +95,17 @@ object Puller {
                 }
             }
         }
+        // 清掉旧版本留下的哈希名副本：只有当同名的正常副本已经存在时才删，避免误删用户自己的文件
+        outDir.listFiles()?.forEach { old ->
+            if (!old.name.matches(Regex("[0-9a-f]{16,}\\.bin"))) return@forEach
+            val info = FaceFormat.parse(old)
+            if (!info.valid || info.name == null) return@forEach
+            val target = File(outDir, "${safeName(info.name)}_已破解${old.length() % 100000}.bin")
+            if (target.exists() && target.length() == old.length() && target != old) {
+                runCatching { old.delete() }
+            }
+        }
+
         val total = outDir.listFiles()?.count { it.isFile && it.name.endsWith(".bin") } ?: moved
         runCatching { tmp.deleteRecursively() }
         return Result(pulled = moved, found = total)
@@ -107,6 +121,14 @@ object Puller {
         val last = out.trim().lines().lastOrNull()?.trim().orEmpty()
         if (last.isEmpty() || last.contains("NO_DIR")) return null
         return last.toIntOrNull()
+    }
+
+    /** 文件名清洗：表盘名里可能带斜杠、冒号这类字符，留着会导致建不出文件。 */
+    private fun safeName(raw: String): String {
+        val cleaned = raw.trim()
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .trim('.', ' ')
+        return if (cleaned.isEmpty()) "表盘" else cleaned.take(40)
     }
 
     /** 目录监听用来判断「有没有新文件」的指纹：文件数 + 目录占用量。 */
