@@ -6,15 +6,20 @@ import java.io.File
 /**
  * 提取器：把小米运动健康外部专属目录里的 resource/resource.bin 拷出来。
  *
- * 关键点（和原版一致，但做了三处改进）：
+ * 关键点：
  *  1. 命令加引号并对 `$` 做转义，避免路径里的空格把 shell 拆散；
- *  2. 不依赖 awk/stat 这类在部分机型 toybox 里缺失的命令；
- *  3. 以「临时目录 + 体积过滤 + 原子改名」三步走，避免中途被打断留下半截文件。
+ *  2. 临时目录必须放在 shell 真能写、应用也真能读的地方 —— 原先放在应用私有 cache（/data/user/0/…），
+ *     uid 2000 的 Shizuku 根本写不进去，cp 静默失败；现在特权通道统一用 /data/local/tmp/facetool_pull，
+ *     拷完 chmod 666，应用按文件名直接读；
+ *  3. 通道失败不再吞成空串，带着真实原因回上层。
  */
 object Puller {
 
     /** 小于 100 KB 的一律当作不是表盘（原版阈值，实测表盘都在 100 KB 以上）。 */
     const val MIN_SIZE = 102_400L
+
+    /** 特权通道的中转目录：/data/local/tmp 是 shell 的地盘，其他进程有执行权能按名读。 */
+    const val TMP_DIR = "/data/local/tmp/facetool_pull"
 
     val CACHE_DIRS = listOf(
         "/storage/emulated/0/Android/data/com.mi.health/files/WatchFace",
@@ -30,13 +35,15 @@ object Puller {
     )
 
     private fun command(dir: String, tmpPath: String): String =
-        "if [ -d '$dir' ]; then " +
+        "rm -rf '$tmpPath' 2>/dev/null; mkdir -p '$tmpPath' 2>/dev/null; " +
+            "if [ -d '$dir' ]; then " +
             "find '$dir' -maxdepth 6 -type f \\( -name 'resource' -o -name 'resource.bin' \\) 2>/dev/null " +
             "| while read f; do " +
             "d=\$(basename \$(dirname \"\$f\")); " +
-            "cp -f \"\$f\" '$tmpPath/'\$d.bin && " +
-            "touch -r \"\$f\" '$tmpPath/'\$d.bin; " +
-            "done; echo PULL_OK; else echo NO_DIR; fi"
+            "cp -f \"\$f\" '$tmpPath/'\$d.bin 2>/dev/null; " +
+            "touch -r \"\$f\" '$tmpPath/'\$d.bin 2>/dev/null; " +
+            "done; " +
+            "chmod 666 '$tmpPath'/*.bin 2>/dev/null; echo PULL_OK; else echo NO_DIR; fi"
 
     private fun exec(mode: String, cmd: String): String = when (mode) {
         Mode.SHIZUKU -> ShizukuShell.exec(cmd, 25_000)
@@ -44,36 +51,62 @@ object Puller {
         else -> LocalShell.exec(cmd, 25_000)
     }
 
+    /** 通道自测：真跑一条命令回来，用于设置页自检时定位「到底是哪一步不通」。 */
+    fun probe(mode: String): String = when (mode) {
+        Mode.NORMAL -> "普通模式不跑命令"
+        else -> exec(mode, "id; echo ---; ls -d '$TMP_DIR' 2>/dev/null || echo 无中转目录")
+    }
+
     fun pull(ctx: Context, mode: String, onProgress: (String) -> Unit = {}): Result {
         val outDir = Storage.ensureOutDir()
-        val tmp = File(ctx.cacheDir, "pull.tmp").apply {
-            runCatching { deleteRecursively() }
-            mkdirs()
-        }
-        if (!tmp.isDirectory) return Result(error = "临时目录创建失败")
+        val privileged = mode != Mode.NORMAL
+        val tmpPath = if (privileged) TMP_DIR else File(ctx.cacheDir, "pull.tmp").absolutePath
 
         var pullOk = false
         var sawNoDir = false
+        var fail: String? = null
         for (dir in CACHE_DIRS) {
             onProgress("正在扫描：${dir.removePrefix("/storage/emulated/0")}")
-            val r = exec(mode, command(dir, tmp.absolutePath))
-            if (r.contains("PULL_OK")) pullOk = true
-            if (r.contains("NO_DIR")) sawNoDir = true
-        }
-
-        if (!pullOk) {
-            runCatching { tmp.deleteRecursively() }
-            val msg = if (sawNoDir) {
-                "没找到小米表盘缓存目录，先在小米运动健康里下载一个表盘"
-            } else {
-                "命令没跑通，检查授权（Shizuku / root）是否通过"
+            val raw = exec(mode, command(dir, tmpPath))
+            if (raw.startsWith(SHELL_ERR)) {
+                fail = raw.removePrefix(SHELL_ERR).trim()
+                break
             }
-            return Result(error = msg)
+            if (raw.contains("PULL_OK")) pullOk = true
+            if (raw.contains("NO_DIR")) sawNoDir = true
         }
 
-        val candidates = tmp.listFiles()?.filter { it.isFile && it.length() >= MIN_SIZE } ?: emptyList()
+        if (fail != null) {
+            runCatching { exec(mode, "rm -rf '$tmpPath'") }
+            return Result(error = "通道没跑通：$fail")
+        }
+        if (!pullOk) {
+            return Result(
+                error = if (sawNoDir) {
+                    "没找到小米表盘缓存目录：先在手机的小米运动健康里下载一个表盘"
+                } else {
+                    "命令没跑出结果，通道是通的但命令被拦了"
+                },
+            )
+        }
+
+        // 特权通道下应用自己 list 不了 /data/local/tmp，让 shell 把文件名报回来
+        val names: List<String> = if (privileged) {
+            exec(mode, "ls -1 '$tmpPath' 2>/dev/null")
+                .lines().map { it.trim() }.filter { it.endsWith(".bin") }
+        } else {
+            File(tmpPath).listFiles()?.map { it.name }?.filter { it.endsWith(".bin") } ?: emptyList()
+        }
+
+        if (names.isEmpty()) {
+            runCatching { exec(mode, "rm -rf '$tmpPath'") }
+            return Result(error = "缓存目录里没有表盘文件：先在小米运动健康里下载一个表盘")
+        }
+
         var moved = 0
-        candidates.forEach { src ->
+        names.forEach { name ->
+            val src = File(tmpPath, name)
+            if (!src.isFile || src.length() < MIN_SIZE) return@forEach
             // 提取出来先叫表盘名.bin；「已破解」是下一步真改头部之后才加的后缀，
             // 不然还没改就被叫破解版，跟破解产物混在一起分不清。
             val info = FaceFormat.parse(src)
@@ -95,6 +128,9 @@ object Puller {
                 }
             }
         }
+        // 中转目录用完就清，别在 /data/local/tmp 留垃圾
+        runCatching { exec(mode, "rm -rf '$tmpPath'") }
+
         // 清掉旧版本留下的哈希名副本：只有当同名的正常副本已经存在时才删，避免误删用户自己的文件
         outDir.listFiles()?.forEach { old ->
             if (!old.name.matches(Regex("[0-9a-f]{16,}\\.bin"))) return@forEach
@@ -107,7 +143,13 @@ object Puller {
         }
 
         val total = outDir.listFiles()?.count { it.isFile && it.name.endsWith(".bin") } ?: moved
-        runCatching { tmp.deleteRecursively() }
+        if (moved == 0) {
+            return Result(
+                pulled = 0,
+                found = total,
+                error = "找到表盘但没拷出来：${names.size} 个文件都在 100 KB 以下，或者中转目录写不进去",
+            )
+        }
         return Result(pulled = moved, found = total)
     }
 

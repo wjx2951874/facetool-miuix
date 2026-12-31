@@ -155,6 +155,7 @@ class AppState(private val ctx: Context) {
                     }
                     else -> "普通模式（读不到缓存目录）"
                 }}")
+                sb.appendLine("通道自测：" + Puller.probe(mode).trim().replace("\n", " / "))
                 sb.appendLine("所有文件访问：${if (hasAllFiles) "已授权" else "未授权（导入文件会失败）"}")
                 sb.appendLine()
                 sb.appendLine("缓存目录：")

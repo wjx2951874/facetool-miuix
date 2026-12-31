@@ -48,16 +48,28 @@ object ShizukuShell {
         runCatching { Shizuku.requestPermission(REQ) }
     }
 
-    fun exec(cmd: String, timeoutMs: Long = 20_000): String = runCatching {
-        if (!alive() || !granted()) return ""
-        val m = Shizuku::class.java.getDeclaredMethod(
-            "newProcess",
-            Array<String>::class.java,
-            Array<String>::class.java,
-            String::class.java,
-        )
-        m.isAccessible = true
-        val process = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
-        readAll(process, timeoutMs)
-    }.getOrDefault("")
+    fun exec(cmd: String, timeoutMs: Long = 20_000): String {
+        if (!alive()) return SHELL_ERR + "Shizuku 没在运行（服务没启动）"
+        if (!granted()) return SHELL_ERR + "Shizuku 没给授权"
+        return try {
+            val m = Shizuku::class.java.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java,
+            )
+            m.isAccessible = true
+            val process = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
+            val out = readAll(process, timeoutMs)
+            if (out.isBlank() && process.exitValue() != 0) {
+                SHELL_ERR + "命令退出码 " + process.exitValue() + "（没有输出）"
+            } else {
+                out
+            }
+        } catch (t: Throwable) {
+            // InvocationTargetException 里才是真正的原因（比如权限、服务断连）
+            val cause = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
+            SHELL_ERR + "反射调用失败：" + (cause.message ?: cause.javaClass.simpleName)
+        }
+    }
 }

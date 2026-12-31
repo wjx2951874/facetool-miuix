@@ -4,6 +4,9 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.concurrent.TimeUnit
 
+/** shell 层失败标记：把异常原因带回去，别让上层只看到空字符串。 */
+const val SHELL_ERR = "__ERR__:"
+
 /**
  * root 通道：Runtime.exec(["su","-c",cmd])。
  * 与 Shizuku 通道执行的命令完全相同——root 只是更稳，并不会多掏到别的东西。
@@ -24,7 +27,7 @@ object RootShell {
     fun exec(cmd: String, timeoutMs: Long = 20_000): String = runCatching {
         val p = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
         readAll(p, timeoutMs)
-    }.getOrDefault("")
+    }.getOrElse { SHELL_ERR + "root 通道异常：" + (it.message ?: it.javaClass.simpleName) }
 }
 
 /** 不借助特权，直接用应用自身 uid 跑 sh（普通模式用，读不到别人家 Android/data）。 */
@@ -32,7 +35,7 @@ object LocalShell {
     fun exec(cmd: String, timeoutMs: Long = 20_000): String = runCatching {
         val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
         readAll(p, timeoutMs)
-    }.getOrDefault("")
+    }.getOrElse { SHELL_ERR + "shell 异常：" + (it.message ?: it.javaClass.simpleName) }
 }
 
 internal fun readAll(p: Process, timeoutMs: Long): String {
