@@ -60,7 +60,13 @@ object Puller {
     fun pull(ctx: Context, mode: String, onProgress: (String) -> Unit = {}): Result {
         val outDir = Storage.ensureOutDir()
         val privileged = mode != Mode.NORMAL
-        val tmpPath = if (privileged) TMP_DIR else File(ctx.cacheDir, "pull.tmp").absolutePath
+        // root 照原版走应用私有缓存（root 想写哪都行）；Shizuku 的 uid 2000 写不进私有目录，用 shell 的地盘。
+        // 普通模式只能写自己缓存，反正也读不到别人家的 Android/data。
+        val tmpPath = when (mode) {
+            Mode.SHIZUKU -> TMP_DIR
+            Mode.ROOT -> File(ctx.cacheDir, "src.tmp").apply { mkdirs() }.absolutePath
+            else -> File(ctx.cacheDir, "pull.tmp").apply { mkdirs() }.absolutePath
+        }
 
         var pullOk = false
         var sawNoDir = false
@@ -98,14 +104,33 @@ object Puller {
             File(tmpPath).listFiles()?.map { it.name }?.filter { it.endsWith(".bin") } ?: emptyList()
         }
 
-        if (names.isEmpty()) {
+        // /data/local/tmp 万一被拦（某些机型 SELinux 更紧），换应用外部缓存再试一轮
+        var realTmp = tmpPath
+        var realNames = names
+        if (realNames.isEmpty() && privileged) {
+            val alt = (ctx.externalCacheDir ?: File("/sdcard/Android/data/${ctx.packageName}/cache"))
+                .let { File(it, "pull.tmp") }
+            onProgress("换个中转目录再试一次：${alt.absolutePath}")
+            var ok = false
+            for (dir in CACHE_DIRS) {
+                val raw = exec(mode, command(dir, alt.absolutePath))
+                if (raw.contains("PULL_OK")) ok = true
+            }
+            if (ok) {
+                realTmp = alt.absolutePath
+                realNames = exec(mode, "ls -1 '${alt.absolutePath}' 2>/dev/null")
+                    .lines().map { it.trim() }.filter { it.endsWith(".bin") }
+            }
+        }
+
+        if (realNames.isEmpty()) {
             runCatching { exec(mode, "rm -rf '$tmpPath'") }
             return Result(error = "缓存目录里没有表盘文件：先在小米运动健康里下载一个表盘")
         }
 
         var moved = 0
-        names.forEach { name ->
-            val src = File(tmpPath, name)
+        realNames.forEach { name ->
+            val src = File(realTmp, name)
             if (!src.isFile || src.length() < MIN_SIZE) return@forEach
             // 提取出来先叫表盘名.bin；「已破解」是下一步真改头部之后才加的后缀，
             // 不然还没改就被叫破解版，跟破解产物混在一起分不清。
@@ -129,7 +154,7 @@ object Puller {
             }
         }
         // 中转目录用完就清，别在 /data/local/tmp 留垃圾
-        runCatching { exec(mode, "rm -rf '$tmpPath'") }
+        runCatching { exec(mode, "rm -rf '$realTmp'") }
 
         // 清掉旧版本留下的哈希名副本：只有当同名的正常副本已经存在时才删，避免误删用户自己的文件
         outDir.listFiles()?.forEach { old ->
@@ -147,7 +172,7 @@ object Puller {
             return Result(
                 pulled = 0,
                 found = total,
-                error = "找到表盘但没拷出来：${names.size} 个文件都在 100 KB 以下，或者中转目录写不进去",
+                error = "找到表盘但没拷出来：${realNames.size} 个文件都在 100 KB 以下，或者中转目录写不进去",
             )
         }
         return Result(pulled = moved, found = total)
