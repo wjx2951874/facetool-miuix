@@ -65,11 +65,12 @@ fun RootApp() {
         picking -> {
             BackHandler(enabled = true) { picking = false }
             PickerScreen(
-                startPath = null,
+                allFiles = state.hasAllFiles,
                 onPick = { paths ->
                     picking = false
                     state.importPaths(paths)
                 },
+                onRequestAllFiles = openAllFiles,
                 onBack = { picking = false },
             )
         }
