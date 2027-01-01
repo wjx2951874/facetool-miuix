@@ -21,7 +21,11 @@ android {
     // 包名按域名反写：facetool.handemu.com → com.handemu.facetool
     namespace = "com.handemu.facetool"
     // compileSdk 必须 >= 37：Miuix 0.9.4 的 AAR 声明 minCompileSdk=37（其字节码为 Java 21）。
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.handemu.facetool"
@@ -89,10 +93,10 @@ dependencies {
     // 图标全部来自 Miuix，不再引入 Material 图标库（material-icons-extended 会带进几十 MB 矢量资源）
 
     // Miuix —— HyperOS 设计规范组件库
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
-    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.4")
-    implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.4")
-    implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.4")
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc02")
+    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc02")
+    implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.5-rc02")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.5-rc02")
 
     // Miuix 弹窗/菜单内部引用 androidx.navigationevent，缺了直接编译不过；
     // 且其弹窗被提升到根 Scaffold 的独立 composition，读不到 dispatcher 会闪退，

@@ -36,6 +36,17 @@ jobs:
           echo "sdk.dir=$SDK" > local.properties
           ls "$SDK"
 
+      # Miuix 0.9.5 的 AAR 元数据要求 compileSdk 37.2，runner 自带的是 37.0
+      - name: Install Android SDK 37.2
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMAN=$(ls -d "$SDK/cmdline-tools/latest/bin" 2>/dev/null || ls -d "$SDK/cmdline-tools/"*/bin 2>/dev/null | head -1)
+          if [ -n "$SDKMAN" ]; then
+            yes | "$SDKMAN/sdkmanager" --licenses > /dev/null 2>&1 || true
+            yes | "$SDKMAN/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" "platform-tools" > /dev/null 2>&1 || true
+          fi
+          ls "$SDK/platforms" || true
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
