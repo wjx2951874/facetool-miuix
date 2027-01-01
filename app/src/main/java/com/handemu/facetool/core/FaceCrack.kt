@@ -55,6 +55,22 @@ object FaceCrack {
             if (target.exists()) target.delete()
             target.writeBytes(patched)
             target.setLastModified(src.lastModified())
+
+            // 写完立刻读回来核对：ID 和名称必须真是改过的那份。
+            // 以前没有这一步，破解没落到文件上也只是安静地产出一个同名副本，
+            // 用户拿去装才发现「跟没破解一样」，排查绕了一大圈。
+            val check = FaceFormat.parse(target)
+            if (!check.valid) return@runCatching Result(error = "破解后读不回来：${check.error}")
+            if (check.id != id) {
+                return@runCatching Result(error = "破解没生效：头部 ID 还是 ${check.id ?: "空"}，应为 $id")
+            }
+            if (check.name != name) {
+                return@runCatching Result(error = "破解没生效：头部名称还是 ${check.name ?: "空"}，应为 $name")
+            }
+            val touched = runCatching { target.readBytes() }.getOrNull()
+            if (touched == null || touched.contentEquals(bytes)) {
+                return@runCatching Result(error = "破解没生效：产物与原文件完全一致")
+            }
             Result(file = target)
         }.getOrElse { Result(error = it.message ?: "写入失败") }
     }
