@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.handemu.facetool.core.FaceCrack
+import com.handemu.facetool.core.FaceFormat
 import com.handemu.facetool.core.FaceFile
 import com.handemu.facetool.core.History
 import com.handemu.facetool.core.Mode
@@ -362,6 +363,59 @@ class AppState(private val ctx: Context) {
                 n
             }
             status = if (added > 0) "导入 $added 个文件" else "导入失败"
+            refreshFaces()
+            toast(status)
+        }
+    }
+
+    /**
+     * 应用内选择器挑的文件（绝对路径）导入到输出目录。
+     * resource / resource.bin 这种没名字的，用父目录名顶上，和自动提取同一套命名。
+     */
+    fun importPaths(paths: List<String>) {
+        if (paths.isEmpty()) return
+        scope.launch {
+            var ok = 0
+            var noHead = 0
+            val names = LinkedHashSet<String>()
+            withContext(Dispatchers.IO) {
+                val dir = Storage.ensureOutDir()
+                paths.forEach { path ->
+                    runCatching {
+                        val src = java.io.File(path)
+                        if (!src.isFile || src.length() == 0L) return@runCatching
+                        var base = src.name
+                        if (base.equals("resource", true) || base.equals("resource.bin", true)) {
+                            base = src.parentFile?.name ?: base
+                        }
+                        if (!base.lowercase().endsWith(".bin")) base += ".bin"
+                        if (!FaceFormat.isFace(src)) noHead++
+                        var dst = java.io.File(dir, base)
+                        if (dst.exists() && dst.length() != src.length()) {
+                            val stem = base.removeSuffix(".bin")
+                            var i = 2
+                            while (dst.exists()) {
+                                dst = java.io.File(dir, "${stem}_$i.bin")
+                                i++
+                            }
+                        }
+                        src.copyTo(dst, overwrite = true)
+                        dst.setLastModified(src.lastModified())
+                        names.add(dst.name)
+                        ok++
+                    }
+                }
+            }
+            status = buildString {
+                append(if (ok > 0) "导入 $ok 个文件" else "没导进去")
+                if (noHead > 0) append("，其中 $noHead 个文件头不认识（可能不是表盘）")
+            }
+            if (names.isNotEmpty()) {
+                val keep = recentNames + names
+                recentNames = keep
+                Prefs.setRecent(ctx, keep)
+                showRecent = true
+            }
             refreshFaces()
             toast(status)
         }

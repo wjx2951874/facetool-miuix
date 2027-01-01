@@ -68,6 +68,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onRequestAllFiles: () -> Unit,
     onImport: () -> Unit,
+    onImportSystem: () -> Unit,
     onOpenDetail: (FaceFile) -> Unit,
 ) {
     val scroll = MiuixScrollBehavior()
@@ -104,6 +105,13 @@ fun HomeScreen(
 
             Spacer(Modifier.height(12.dp))
 
+            // 普通模式读不到别人家的 Android/data，导入才是主路径，所以排在最前
+            val normal = state.mode == Mode.NORMAL
+            if (normal) {
+                ImportCard(state = state, onImport = onImport, onImportSystem = onImportSystem)
+                Spacer(Modifier.height(12.dp))
+            }
+
             // ② 一键提取
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -115,7 +123,11 @@ fun HomeScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "把小米运动健康缓存里的表盘取到 ${Storage.OUT_DIR_NAME}/",
+                        text = if (normal) {
+                            "自动扫缓存要 Shizuku / Root。普通模式读不到，用上面的导入"
+                        } else {
+                            "把小米运动健康缓存里的表盘取到 ${Storage.OUT_DIR_NAME}/"
+                        },
                         fontSize = 12.sp,
                         color = color.onSurface.copy(alpha = 0.55f),
                     )
@@ -200,7 +212,7 @@ fun HomeScreen(
                         text = if (state.showRecent) {
                             "这里只放最近一轮提取的结果。以前的都归到右侧「历史」，点表盘看详情与投递。"
                         } else {
-                            "历史：更早提取过、或手动导入的表盘。内容重复的副本已自动隐藏。"
+                            "历史：更早提取过的表盘。内容重复的副本已自动隐藏。"
                         },
                         fontSize = 11.sp,
                         color = color.onSurface.copy(alpha = 0.45f),
@@ -235,23 +247,50 @@ fun HomeScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // ⑤ 手动兜底
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    ArrowPreference(
-                        title = "手动导入 .bin",
-                        summary = "普通模式下用它，从文件管理器里选",
-                        onClick = onImport,
-                    )
-                    ArrowPreference(
-                        title = "清空输出目录",
-                        summary = state.outPath,
-                        onClick = { state.clearAll() },
-                    )
-                }
+            // ⑤ 手动兜底：有权限时放最后，当补充入口
+            if (!normal) {
+                ImportCard(state = state, onImport = onImport, onImportSystem = onImportSystem)
             }
 
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/** 手动导入卡：内置浏览器是主入口，系统选择器留作兜底。 */
+@Composable
+private fun ImportCard(
+    state: AppState,
+    onImport: () -> Unit,
+    onImportSystem: () -> Unit,
+) {
+    val color = MiuixTheme.colorScheme
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
+                Text(
+                    text = "手动导入",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = color.onSurface,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "在应用里翻手机目录挑 .bin，勾几个可以一起导入",
+                    fontSize = 12.sp,
+                    color = color.onSurface.copy(alpha = 0.55f),
+                )
+            }
+            ArrowPreference(
+                title = "浏览手机里的文件",
+                summary = "从任意路径挑表盘，不用跳系统选择器",
+                onClick = onImport,
+            )
+            ArrowPreference(
+                title = "用系统选择器导入",
+                summary = "部分机型看不到 Android/data 时再用",
+                onClick = onImportSystem,
+            )
         }
     }
 }

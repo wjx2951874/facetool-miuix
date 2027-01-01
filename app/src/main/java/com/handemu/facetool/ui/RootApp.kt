@@ -24,6 +24,7 @@ fun RootApp() {
     val state = remember { AppState(ctx.applicationContext) }
     var page by remember { mutableStateOf(0) }
     var detail by remember { mutableStateOf<FaceFile?>(null) }
+    var picking by remember { mutableStateOf(false) }
 
     val allFilesLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -61,6 +62,18 @@ fun RootApp() {
             )
         }
 
+        picking -> {
+            BackHandler(enabled = true) { picking = false }
+            PickerScreen(
+                startPath = null,
+                onPick = { paths ->
+                    picking = false
+                    state.importPaths(paths)
+                },
+                onBack = { picking = false },
+            )
+        }
+
         detail != null -> {
             BackHandler(enabled = true) { detail = null }
             DetailScreen(state = state, face = detail!!, onBack = { detail = null })
@@ -70,7 +83,8 @@ fun RootApp() {
             state = state,
             onOpenSettings = { page = 1 },
             onRequestAllFiles = openAllFiles,
-            onImport = { importLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
+            onImport = { picking = true },
+            onImportSystem = { importLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
             onOpenDetail = { detail = it },
         )
 
