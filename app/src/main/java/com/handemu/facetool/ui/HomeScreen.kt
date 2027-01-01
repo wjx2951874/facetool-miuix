@@ -126,7 +126,7 @@ fun HomeScreen(
                         text = if (normal) {
                             "自动扫缓存要 Shizuku / Root。普通模式读不到，用上面的导入"
                         } else {
-                            "把小米运动健康缓存里的表盘取到 ${Storage.OUT_DIR_NAME}/"
+                            "把小米运动健康缓存里的表盘取到 ${Storage.OUT_DIR_NAME}/${Storage.DIR_EXTRACT}/"
                         },
                         fontSize = 12.sp,
                         color = color.onSurface.copy(alpha = 0.55f),
@@ -347,6 +347,10 @@ private fun FaceRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                if (face.cracked) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(text = "已破解", fontSize = 10.sp, color = Color(0xFF34C759))
+                }
                 if (old) {
                     Spacer(Modifier.width(6.dp))
                     Text(text = "历史", fontSize = 10.sp, color = color.onSurface.copy(alpha = 0.45f))

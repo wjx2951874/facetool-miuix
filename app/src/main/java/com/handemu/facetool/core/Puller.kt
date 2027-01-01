@@ -58,7 +58,7 @@ object Puller {
     }
 
     fun pull(ctx: Context, mode: String, onProgress: (String) -> Unit = {}): Result {
-        val outDir = Storage.ensureOutDir()
+        val outDir = Storage.extractDir()
         val privileged = mode != Mode.NORMAL
         // root 照原版走应用私有缓存（root 想写哪都行）；Shizuku 的 uid 2000 写不进私有目录，用 shell 的地盘。
         // 普通模式只能写自己缓存，反正也读不到别人家的 Android/data。

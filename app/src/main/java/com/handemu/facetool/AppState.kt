@@ -52,7 +52,11 @@ class AppState(private val ctx: Context) {
         private set
     var status by mutableStateOf("还没有提取过")
         private set
-    var faces by mutableStateOf(Storage.listFaces())
+    /** 启动那次顺手把根目录里平铺的老文件收进子目录，之后只管读。 */
+    var faces by mutableStateOf(run {
+        runCatching { Storage.tidy() }
+        Storage.listFaces()
+    })
 
     /** 最近一轮提取产出的文件名；列表用它把「本轮」和「历史」分两栏。 */
     var recentNames by mutableStateOf<Set<String>>(emptySet())
@@ -213,7 +217,7 @@ class AppState(private val ctx: Context) {
                 }
                 sb.appendLine()
                 val out = Storage.outDir()
-                val bins = out.listFiles()?.count { it.isFile } ?: 0
+                val bins = Storage.listFaces().size
                 sb.appendLine("输出目录：${out.absolutePath}（$bins 个文件，可写=${out.canWrite()}）")
                 sb.appendLine()
                 sb.appendLine(
@@ -358,7 +362,7 @@ class AppState(private val ctx: Context) {
         scope.launch {
             val added = withContext(Dispatchers.IO) {
                 var n = 0
-                val dir = Storage.ensureOutDir()
+                val dir = Storage.extractDir()
                 uris.forEach { uri ->
                     runCatching {
                         val name = queryName(uri) ?: "import_${System.currentTimeMillis()}.bin"
@@ -388,7 +392,7 @@ class AppState(private val ctx: Context) {
             var noHead = 0
             val names = LinkedHashSet<String>()
             withContext(Dispatchers.IO) {
-                val dir = Storage.ensureOutDir()
+                val dir = Storage.extractDir()
                 paths.forEach { path ->
                     runCatching {
                         val src = java.io.File(path)
@@ -437,7 +441,7 @@ class AppState(private val ctx: Context) {
         status = "正在破解 ${face.name}…"
         scope.launch {
             val id = Preset.nextId(ctx, idRule)
-            val r = withContext(Dispatchers.IO) { FaceCrack.crack(face.file, Storage.ensureOutDir(), id) }
+            val r = withContext(Dispatchers.IO) { FaceCrack.crack(face.file, Storage.crackedDir(), id) }
             busy = false
             status = r.error ?: "已破解：${r.file?.name ?: ""}（ID $id）"
             r.file?.let {

@@ -265,7 +265,7 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
                     )
                     ArrowPreference(
                         title = "清空输出目录",
-                        summary = "删掉 ${Storage.OUT_DIR_NAME}/ 里的所有文件，删了找不回",
+                        summary = "删掉 ${Storage.OUT_DIR_NAME}/ 里的全部文件（提取的、已破解的都算），删了找不回",
                         onClick = { askClear = true },
                     )
                 }
@@ -346,7 +346,7 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
             OverlayDialog(
                 show = true,
                 title = "清空输出目录",
-                summary = "会删掉 ${Storage.OUT_DIR_NAME}/ 里的 ${state.faces.size} 个文件，删了找不回来。",
+                summary = "会删掉 ${Storage.OUT_DIR_NAME}/ 里的 ${state.faces.size} 个文件（提取的、已破解的都算），删了找不回来。",
                 onDismissRequest = { askClear = false },
             ) {
                 Row(
