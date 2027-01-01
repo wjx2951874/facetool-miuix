@@ -100,6 +100,8 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
                         )
                     },
                     selectedIndex = themeIndex,
+                    renderInRootScaffold = true,
+                    collapseOnSelection = true,
                     onSelectedIndexChange = { i -> state.applyTheme(themeValues[i]) },
                 )
             }
@@ -175,22 +177,25 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
                             text = "固定 ID",
                             summary = customSummary,
                             selected = ruleIndex == 2,
-                            onClick = {
-                                state.applyIdRule(Preset.CUSTOM)
-                                draftId = state.customId
-                                askCustomId = true
-                            },
+                            onClick = { state.applyIdRule(Preset.CUSTOM) },
                         ),
                     ),
                     selectedIndex = ruleIndex,
-                    onSelectedIndexChange = { i ->
-                        state.applyIdRule(rules[i])
-                        if (rules[i] == Preset.CUSTOM) {
+                    renderInRootScaffold = true,
+                    collapseOnSelection = true,
+                    onSelectedIndexChange = { i -> state.applyIdRule(rules[i]) },
+                )
+                // 改 ID 值单独一行：下拉收起后再弹窗，不会和气泡抢层级
+                if (state.idRule == Preset.CUSTOM) {
+                    ArrowPreference(
+                        title = "固定 ID 值",
+                        summary = state.customId.takeIf { it.isNotBlank() } ?: "还没填，点这里填 12 位",
+                        onClick = {
                             draftId = state.customId
                             askCustomId = true
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -229,6 +234,8 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
                         ),
                     ),
                     selectedIndex = targetIndex,
+                    renderInRootScaffold = true,
+                    collapseOnSelection = true,
                     onSelectedIndexChange = { i -> state.applyTarget(targets[i]) },
                 )
             }
