@@ -88,7 +88,9 @@ class PullService : IUserService.Stub() {
 
         val sb = StringBuilder("OK")
         for (dir in hits) {
-            val files = dir.listFiles()?.filter { it.isFile } ?: emptyList()
+            val files = dir.walkTopDown().maxDepth(6)
+                .filter { it.isFile && (it.name == "resource" || it.name == "resource.bin" || FaceFormat.isFace(it)) }
+                .toList()
             val max = files.maxOfOrNull { it.length() } ?: 0
             sb.append('\n').append(dir.absolutePath).append('|').append(files.size).append('|').append(max)
         }
@@ -107,26 +109,34 @@ class PullService : IUserService.Stub() {
             if (!dst.exists() && !dst.mkdirs()) return "ERR:建不了中转目录：$dstDir"
             runCatching { Runtime.getRuntime().exec(arrayOf("chmod", "777", dstDir)).waitFor() }
 
-            // 体积只是初筛；真正判定是不是表盘要看文件头魔数（缓存目录里混着别的文件）
-            val all = src.listFiles()?.filter { it.isFile } ?: emptyList()
-            val picked = all
-                .filter { it.length() >= 102_400 && FaceFormat.isFace(it) }
-                .sortedByDescending { it.lastModified() }
-            if (picked.isEmpty()) {
-                val maxLen = all.maxOfOrNull { it.length() } ?: 0
-                return "ERR:NO_FILE 目录里 ${all.size} 个文件，最大的 $maxLen 字节"
+            // 和原版命令一致：表盘本体是子目录里的 resource / resource.bin，
+            // 用父目录名当文件名。只在顶层列文件只会看到杂项（比如 data.bin）。
+            val nested = ArrayList<File>()
+            src.walkTopDown().maxDepth(6).forEach { f ->
+                if (f.isFile && (f.name == "resource" || f.name == "resource.bin")) nested.add(f)
+            }
+            // 兜底：有些固件直接把表盘平铺在目录里，按文件头魔数认
+            if (nested.isEmpty()) {
+                src.listFiles()?.filter { it.isFile && FaceFormat.isFace(it) }?.forEach { nested.add(it) }
+            }
+            if (nested.isEmpty()) {
+                val all = src.walkTopDown().maxDepth(6).filter { it.isFile }.toList()
+                val max = all.maxOfOrNull { it.length() } ?: 0
+                return "ERR:NO_FILE 共 ${all.size} 个文件，最大的 $max 字节，里面没有 resource"
             }
 
             val copied = StringBuilder()
-            for (f in picked) {
-                val target = File(dst, f.name)
+            for (f in nested) {
+                val base = f.parentFile?.name?.takeIf { it.isNotBlank() } ?: f.name
+                val target = File(dst, "$base.bin")
                 runCatching { if (target.exists()) target.delete() }
                 val ok = runCatching { f.copyTo(target, overwrite = true) }.isSuccess
                 if (!ok || target.length() != f.length()) {
-                    return "ERR:复制失败：${f.name}（源 ${f.length()} / 写入 ${target.length()}）"
+                    return "ERR:复制失败：${f.absolutePath}（源 ${f.length()} / 写入 ${target.length()}）"
                 }
+                runCatching { target.setLastModified(f.lastModified()) }
                 runCatching { Runtime.getRuntime().exec(arrayOf("chmod", "644", target.absolutePath)).waitFor() }
-                copied.append(f.name).append('\n')
+                copied.append(target.name).append('\n')
             }
             "OK\n" + copied.toString().trimEnd('\n')
         } catch (t: Throwable) {
