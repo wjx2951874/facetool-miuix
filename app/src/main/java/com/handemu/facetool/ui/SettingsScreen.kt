@@ -101,7 +101,6 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
                     },
                     selectedIndex = themeIndex,
                     renderInRootScaffold = true,
-                    collapseOnSelection = true,
                     onSelectedIndexChange = { i -> state.applyTheme(themeValues[i]) },
                 )
             }
@@ -182,7 +181,6 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
                     ),
                     selectedIndex = ruleIndex,
                     renderInRootScaffold = true,
-                    collapseOnSelection = true,
                     onSelectedIndexChange = { i -> state.applyIdRule(rules[i]) },
                 )
                 // 改 ID 值单独一行：下拉收起后再弹窗，不会和气泡抢层级
@@ -235,7 +233,6 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
                     ),
                     selectedIndex = targetIndex,
                     renderInRootScaffold = true,
-                    collapseOnSelection = true,
                     onSelectedIndexChange = { i -> state.applyTarget(targets[i]) },
                 )
             }
