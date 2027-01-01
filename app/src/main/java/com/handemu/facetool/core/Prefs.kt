@@ -26,6 +26,10 @@ object Prefs {
     fun mode(ctx: Context): String = sp(ctx).getString("mode", Mode.NORMAL) ?: Mode.NORMAL
     fun setMode(ctx: Context, v: String) = sp(ctx).edit().putString("mode", v).apply()
 
+    /** 界面外观：system / light / dark */
+    fun themeMode(ctx: Context): String = sp(ctx).getString("theme_mode", "system") ?: "system"
+    fun setThemeMode(ctx: Context, v: String) = sp(ctx).edit().putString("theme_mode", v).apply()
+
     /** 是否已经过完首屏引导 */
     fun onboarded(ctx: Context): Boolean = sp(ctx).getBoolean("onboarded", false)
     fun setOnboarded(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("onboarded", v).apply()

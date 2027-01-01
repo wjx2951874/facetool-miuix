@@ -27,8 +27,8 @@ android {
         applicationId = "com.handemu.facetool"
         minSdk = 33
         targetSdk = 35
-        versionCode = 26
-        versionName = "1.3.0"
+        versionCode = 27
+        versionName = "1.3.1"
     }
 
     signingConfigs {

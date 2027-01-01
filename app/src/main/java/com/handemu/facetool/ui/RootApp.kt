@@ -19,9 +19,8 @@ import com.handemu.facetool.core.ResumeBus
 
 /** 应用根：两个页面（首页 / 设置）+ 系统授权回调。 */
 @Composable
-fun RootApp() {
+fun RootApp(state: AppState) {
     val ctx = LocalContext.current
-    val state = remember { AppState(ctx.applicationContext) }
     var page by remember { mutableStateOf(0) }
     var detail by remember { mutableStateOf<FaceFile?>(null) }
     var picking by remember { mutableStateOf(false) }

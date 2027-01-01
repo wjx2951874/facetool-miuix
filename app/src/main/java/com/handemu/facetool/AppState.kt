@@ -60,6 +60,15 @@ class AppState(private val ctx: Context) {
     /** 列表当前看哪一栏：true = 本轮，false = 历史。 */
     var showRecent: Boolean by mutableStateOf(true)
 
+    /** 界面外观：system / light / dark，改完立即重画整个 App */
+    var themeMode by mutableStateOf(Prefs.themeMode(ctx))
+        private set
+
+    fun applyTheme(v: String) {
+        themeMode = v
+        Prefs.setThemeMode(ctx, v)
+    }
+
     var hasAllFiles by mutableStateOf(Environment.isExternalStorageManager())
         private set
     var shizukuReady by mutableStateOf(ShizukuShell.alive() && ShizukuShell.granted())

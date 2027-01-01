@@ -34,6 +34,7 @@ import com.handemu.facetool.core.Preset
 import com.handemu.facetool.core.Sharing
 import com.handemu.facetool.core.Storage
 import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -43,7 +44,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.RadioButtonPreference
+import top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -81,6 +82,29 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
                 .padding(horizontal = 16.dp),
         ) {
             Spacer(Modifier.height(10.dp))
+
+            // ⓪ 外观：跟 HyperFlow 设置里那个深色模式一样，下拉气泡多选一，不用单选圆圈
+            SectionTitle("外观")
+            Card(modifier = Modifier.fillMaxWidth()) {
+                val themeValues = listOf("system", "light", "dark")
+                val themeLabels = listOf("跟随系统", "浅色", "深色")
+                val themeIndex = themeValues.indexOf(state.themeMode).coerceAtLeast(0)
+                OverlaySpinnerPreference(
+                    title = "界面外观",
+                    summary = "可以只改这个 App 的外观，不改系统",
+                    items = themeLabels.mapIndexed { i, label ->
+                        DropdownItem(
+                            text = label,
+                            selected = i == themeIndex,
+                            onClick = { state.applyTheme(themeValues[i]) },
+                        )
+                    },
+                    selectedIndex = themeIndex,
+                    onSelectedIndexChange = { i -> state.applyTheme(themeValues[i]) },
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
 
             // ① 运行方式：模式、监听、自检
             SectionTitle("运行方式")
@@ -124,30 +148,49 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
             // ② 破解规则
             SectionTitle("破解规则")
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    RadioButtonPreference(
-                        title = "随机 ID",
-                        summary = "30 打头 + 10 位随机数字，和原版一致",
-                        selected = state.idRule == Preset.RANDOM,
-                        onClick = { state.applyIdRule(Preset.RANDOM) },
-                    )
-                    RadioButtonPreference(
-                        title = "顺序递增",
-                        summary = "每破解一次 +1",
-                        selected = state.idRule == Preset.SEQ,
-                        onClick = { state.applyIdRule(Preset.SEQ) },
-                    )
-                    RadioButtonPreference(
-                        title = "固定 ID",
-                        summary = "一直用 ${state.customId.takeIf { it.isNotBlank() } ?: "（还没填）"}",
-                        selected = state.idRule == Preset.CUSTOM,
-                        onClick = {
-                            state.applyIdRule(Preset.CUSTOM)
+                val rules = listOf(Preset.RANDOM, Preset.SEQ, Preset.CUSTOM)
+                val ruleIndex = rules.indexOf(state.idRule).coerceAtLeast(0)
+                val customSummary = "一直用 ${state.customId.takeIf { it.isNotBlank() } ?: "（还没填）"}"
+                OverlaySpinnerPreference(
+                    title = "ID 规则",
+                    summary = when (state.idRule) {
+                        Preset.SEQ -> "每破解一次 +1"
+                        Preset.CUSTOM -> customSummary
+                        else -> "30 打头 + 10 位随机数字"
+                    },
+                    items = listOf(
+                        DropdownItem(
+                            text = "随机 ID",
+                            summary = "30 打头 + 10 位随机数字，和原版一致",
+                            selected = ruleIndex == 0,
+                            onClick = { state.applyIdRule(Preset.RANDOM) },
+                        ),
+                        DropdownItem(
+                            text = "顺序递增",
+                            summary = "每破解一次 +1",
+                            selected = ruleIndex == 1,
+                            onClick = { state.applyIdRule(Preset.SEQ) },
+                        ),
+                        DropdownItem(
+                            text = "固定 ID",
+                            summary = customSummary,
+                            selected = ruleIndex == 2,
+                            onClick = {
+                                state.applyIdRule(Preset.CUSTOM)
+                                draftId = state.customId
+                                askCustomId = true
+                            },
+                        ),
+                    ),
+                    selectedIndex = ruleIndex,
+                    onSelectedIndexChange = { i ->
+                        state.applyIdRule(rules[i])
+                        if (rules[i] == Preset.CUSTOM) {
                             draftId = state.customId
                             askCustomId = true
-                        },
-                    )
-                }
+                        }
+                    },
+                )
             }
 
             Spacer(Modifier.height(14.dp))
@@ -155,26 +198,39 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
             // ③ 投递目标
             SectionTitle("发给谁")
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    RadioButtonPreference(
-                        title = "AstroBox",
-                        summary = if (Sharing.canReceive(ctx, Prefs.TARGET_ASTROBOX)) "已安装" else "没装，选了会先弹安装入口",
-                        selected = state.target == Prefs.TARGET_ASTROBOX,
-                        onClick = { state.applyTarget(Prefs.TARGET_ASTROBOX) },
-                    )
-                    RadioButtonPreference(
-                        title = "表盘自定义工具",
-                        summary = if (Sharing.canReceive(ctx, Prefs.TARGET_WATCHFACE)) "已安装" else "没装，选了会先弹安装入口",
-                        selected = state.target == Prefs.TARGET_WATCHFACE,
-                        onClick = { state.applyTarget(Prefs.TARGET_WATCHFACE) },
-                    )
-                    RadioButtonPreference(
-                        title = "系统分享面板",
-                        summary = "每次自己挑应用",
-                        selected = state.target.isEmpty(),
-                        onClick = { state.applyTarget(Prefs.TARGET_SYSTEM) },
-                    )
+                val targets = listOf(Prefs.TARGET_ASTROBOX, Prefs.TARGET_WATCHFACE, Prefs.TARGET_SYSTEM)
+                val targetIndex = targets.indexOf(state.target).coerceAtLeast(0)
+                fun targetHint(pkg: String): String = when {
+                    pkg.isEmpty() -> "每次自己挑应用"
+                    Sharing.canReceive(ctx, pkg) -> "已安装"
+                    else -> "没装，选了会先弹安装入口"
                 }
+                OverlaySpinnerPreference(
+                    title = "投递目标",
+                    summary = Prefs.targetLabel(state.target),
+                    items = listOf(
+                        DropdownItem(
+                            text = "AstroBox",
+                            summary = targetHint(Prefs.TARGET_ASTROBOX),
+                            selected = targetIndex == 0,
+                            onClick = { state.applyTarget(Prefs.TARGET_ASTROBOX) },
+                        ),
+                        DropdownItem(
+                            text = "表盘自定义工具",
+                            summary = targetHint(Prefs.TARGET_WATCHFACE),
+                            selected = targetIndex == 1,
+                            onClick = { state.applyTarget(Prefs.TARGET_WATCHFACE) },
+                        ),
+                        DropdownItem(
+                            text = "系统分享面板",
+                            summary = targetHint(Prefs.TARGET_SYSTEM),
+                            selected = targetIndex == 2,
+                            onClick = { state.applyTarget(Prefs.TARGET_SYSTEM) },
+                        ),
+                    ),
+                    selectedIndex = targetIndex,
+                    onSelectedIndexChange = { i -> state.applyTarget(targets[i]) },
+                )
             }
 
             Spacer(Modifier.height(14.dp))
