@@ -41,7 +41,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.CheckboxLocation
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Scan
+import top.yukonga.miuix.kmp.icon.symbol.Scan
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -94,7 +94,7 @@ fun ModeGuideScreen(state: AppState, allowBack: Boolean, onClose: () -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Scan,
+                            imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Scan),
                             contentDescription = null,
                             tint = color.primary,
                             modifier = Modifier.size(64.dp),

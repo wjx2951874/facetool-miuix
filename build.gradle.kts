@@ -5,6 +5,6 @@ plugins {
     // AGP 9.x 内置 D8/R8 8.10+，才会把 Java 21 的 SwitchBootstraps.typeSwitch 脱糖；
     // 用 8.5.2 的旧 D8 → Miuix 的 invokedynamic 原样进 dex → 真机触摸即 BootstrapMethodError。
     id("com.android.application") version "9.4.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.4.20" apply false
+    id("org.jetbrains.kotlin.android") version "2.5.0" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
 }

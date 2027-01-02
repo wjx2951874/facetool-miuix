@@ -51,13 +51,13 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.File
-import top.yukonga.miuix.kmp.icon.extended.Import
-import top.yukonga.miuix.kmp.icon.extended.Settings
-import top.yukonga.miuix.kmp.icon.extended.Share
-import top.yukonga.miuix.kmp.icon.extended.Send
-import top.yukonga.miuix.kmp.icon.extended.UploadCloud
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Import
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Share
+import top.yukonga.miuix.kmp.icon.symbol.Send
+import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -85,7 +85,7 @@ fun HomeScreen(
                 scrollBehavior = scroll,
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(imageVector = MiuixIcons.Settings, contentDescription = "设置")
+                        Icon(imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Settings), contentDescription = "设置")
                     }
                 },
             )
@@ -331,7 +331,7 @@ private fun FaceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = MiuixIcons.File,
+            imageVector = rememberMiuixIcon(MiuixIcons.Symbol.File),
             contentDescription = null,
             tint = color.onSurface.copy(alpha = 0.5f),
             modifier = Modifier.size(20.dp),
@@ -385,7 +385,7 @@ private fun FaceRow(
             // 两个工具都没装，只留一个系统分享，用户自己挑应用
             IconButton(onClick = { onShareTo(Prefs.TARGET_SYSTEM) }) {
                 Icon(
-                    imageVector = MiuixIcons.Share,
+                    imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Share),
                     contentDescription = "发送到其他应用",
                     tint = color.onSurface.copy(alpha = 0.7f),
                 )
@@ -394,7 +394,7 @@ private fun FaceRow(
             targets.forEach { pkg ->
                 IconButton(onClick = { onShareTo(pkg) }) {
                     Icon(
-                        imageVector = if (pkg == Prefs.TARGET_ASTROBOX) MiuixIcons.Send else MiuixIcons.UploadCloud,
+                        imageVector = if (pkg == Prefs.TARGET_ASTROBOX) rememberMiuixIcon(MiuixIcons.Symbol.Send) else rememberMiuixIcon(MiuixIcons.Symbol.UploadCloud),
                         contentDescription = "发送到 ${Prefs.targetLabel(pkg)}",
                         tint = color.onSurface.copy(alpha = 0.7f),
                     )

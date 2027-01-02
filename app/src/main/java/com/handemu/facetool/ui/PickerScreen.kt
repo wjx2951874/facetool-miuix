@@ -39,8 +39,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.File
-import top.yukonga.miuix.kmp.icon.extended.Folder
+import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -252,7 +252,7 @@ fun PickerScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Folder,
+                                    imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Folder),
                                     contentDescription = null,
                                     modifier = Modifier.width(20.dp),
                                 )
@@ -348,7 +348,7 @@ private fun PickRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(imageVector = MiuixIcons.File, contentDescription = null, modifier = Modifier.width(20.dp))
+        Icon(imageVector = rememberMiuixIcon(MiuixIcons.Symbol.File), contentDescription = null, modifier = Modifier.width(20.dp))
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

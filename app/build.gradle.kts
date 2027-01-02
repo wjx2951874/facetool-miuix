@@ -31,8 +31,13 @@ android {
         applicationId = "com.handemu.facetool"
         minSdk = 33
         targetSdk = 35
+<<<<<<< HEAD
         versionCode = 31
         versionName = "1.3.5"
+=======
+        versionCode = 30
+        versionName = "1.3.3"
+>>>>>>> c6455af (build(miuix): 升到 0.9.5-rc08（图标迁 symbol 体系）)
     }
 
     signingConfigs {
@@ -93,10 +98,10 @@ dependencies {
     // 图标全部来自 Miuix，不再引入 Material 图标库（material-icons-extended 会带进几十 MB 矢量资源）
 
     // Miuix —— HyperOS 设计规范组件库
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc02")
-    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc02")
-    implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.5-rc02")
-    implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.5-rc02")
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc08")
+    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc08")
+    implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.5-rc08")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:0.9.5-rc08")
 
     // Miuix 弹窗/菜单内部引用 androidx.navigationevent，缺了直接编译不过；
     // 且其弹窗被提升到根 Scaffold 的独立 composition，读不到 dispatcher 会闪退，
