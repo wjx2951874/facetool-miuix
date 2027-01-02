@@ -31,13 +31,8 @@ android {
         applicationId = "com.handemu.facetool"
         minSdk = 33
         targetSdk = 35
-<<<<<<< HEAD
         versionCode = 31
         versionName = "1.3.5"
-=======
-        versionCode = 30
-        versionName = "1.3.3"
->>>>>>> c6455af (build(miuix): 升到 0.9.5-rc08（图标迁 symbol 体系）)
     }
 
     signingConfigs {
